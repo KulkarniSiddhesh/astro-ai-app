@@ -65,6 +65,22 @@ class TestGlobalLocationSearch(unittest.TestCase):
             self.assertEqual(response.status_code, 503)
             self.assertIn("temporarily unavailable", response.json()["detail"])
 
+    def test_marketplace_is_disabled_by_default_in_production(self):
+        import os
+
+        with tempfile.TemporaryDirectory() as directory, patch.dict(
+            os.environ,
+            {
+                "ENV": "production",
+                "PII_MASTER_KEY_B64": "MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA=",
+            },
+            clear=True,
+        ):
+            app = create_app(db_path=str(Path(directory) / "production.db"))
+            response = TestClient(app).get("/v1/config/features")
+            self.assertEqual(response.status_code, 200)
+            self.assertFalse(response.json()["marketplace_booking_enabled"])
+
 
 if __name__ == "__main__":
     unittest.main()
