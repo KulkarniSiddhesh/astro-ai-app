@@ -330,7 +330,7 @@ def create_app(db_path: str | None = None) -> FastAPI:
         try:
             response = httpx.get(
                 "https://photon.komoot.io/api/",
-                params={"q": query, "limit": 8, "lang": "en"},
+                params=[("q", query), ("limit", "8"), ("lang", "en"), ("layer", "city"), ("layer", "locality")],
                 headers={"User-Agent": "AstroAI-Global/2.0 (global city search)"},
                 timeout=6.0,
             )
@@ -349,10 +349,11 @@ def create_app(db_path: str | None = None) -> FastAPI:
             coordinates = geometry.get("coordinates") or []
             if len(coordinates) < 2:
                 continue
-            place_type = str(properties.get("type") or "").casefold()
-            if place_type and place_type not in {
-                "city", "town", "village", "municipality", "locality", "hamlet"
-            }:
+            place_type = str(
+                properties.get("type")
+                or (properties.get("osm_value") if properties.get("osm_key") == "place" else "")
+            ).casefold()
+            if place_type not in {"city", "town", "village", "municipality", "locality", "hamlet"}:
                 continue
             city_name = properties.get("city") or properties.get("name")
             country = properties.get("country")
