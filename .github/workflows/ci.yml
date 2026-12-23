@@ -18,6 +18,22 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: astro
+          POSTGRES_PASSWORD: astro_ci_pass
+          POSTGRES_DB: astro_ai
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U astro -d astro_ai"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://astro:astro_ci_pass@localhost:5432/astro_ai
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -32,6 +48,9 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -e ".[dev]"
+
+      - name: Apply PostgreSQL migrations
+        run: alembic upgrade head
 
       - name: Compile source
         run: python -m compileall -q src
