@@ -751,6 +751,8 @@ class GurujiDispatchEngine:
             ).fetchone()
             if not guruji or guruji["guruji_id"] != row["guruji_id"]:
                 raise PermissionError("Only the assigned Guruji can verify this booking OTP.")
+            if row["payment_status"] != "PAID":
+                raise ValueError("Booking payment must be confirmed before OTP verification.")
             if row["status"] not in {BookingStatus.MATCHED.value, BookingStatus.EN_ROUTE.value}:
                 raise ValueError("Booking is not in a state that accepts arrival verification.")
             stored_hash = row["otp_hash"] if "otp_hash" in row.keys() else None
