@@ -443,9 +443,9 @@ def create_app(db_path: str | None = None) -> FastAPI:
     @application.get("/v1/calendar/muhurat.ics", response_class=PlainTextResponse)
     def export_muhurat_ics(
         title: str = Query(default="Auspicious Muhurat Window"),
-        date: str = Query(default="20261224"),
-        start: str = Query(default="0630"),
-        end: str = Query(default="0715"),
+        date: str = Query(min_length=8, max_length=8, pattern=r"^\d{8}$"),
+        start: str = Query(min_length=4, max_length=4, pattern=r"^\d{4}$"),
+        end: str = Query(min_length=4, max_length=4, pattern=r"^\d{4}$"),
         description: str = Query(default="Personalized AstroAI Muhurat reminder"),
     ) -> PlainTextResponse:
         ics = build_muhurat_ics(title, date, start, end, description)
