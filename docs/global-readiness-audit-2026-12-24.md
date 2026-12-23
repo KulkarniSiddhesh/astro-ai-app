@@ -29,7 +29,7 @@ The immediate defects have been corrected or the affected functionality has been
 | Marketplace | Production booking is disabled by default. Catalog is explicitly preview-only until provider, scheduling, notification, payment, refund and support operations exist. |
 | AI disclosure | UI distinguishes a configured LLM provider from the deterministic chart-based fallback. Current zero-cost Render configuration has no LLM credentials. |
 | API protection | Added rate limits for city search and chart computation; API docs are disabled in production. |
-| CI | Runs on feature pushes, PRs and direct pushes to main; browser tests target the real FastAPI app, not a static file server. |
+| CI | Runs on PRs and direct pushes to main, avoiding duplicate feature-branch runs; browser tests target the real FastAPI app, not a static file server. |
 | Test coverage | CI enforces a 75% branch-coverage floor and includes city-search, timezone and birth-chart browser journey tests. |
 
 ## Second-pass hardcoding audit
