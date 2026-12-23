@@ -1,4 +1,6 @@
 import os
+import hashlib
+import time
 from pathlib import Path
 from datetime import datetime, timezone
 
@@ -86,6 +88,45 @@ def create_app(db_path: str | None = None) -> FastAPI:
     application = FastAPI(title="AstroAI Global + Guruji & E-Puja Platform", version="2.0.0")
     current_user = create_current_user_dependency(db)
     ai_daily_request_limit = max(1, int(os.environ.get("AI_DAILY_REQUEST_LIMIT", "20")))
+    auth_login_limit = max(1, int(os.environ.get("AUTH_LOGIN_LIMIT", "10")))
+    auth_login_window = max(60, int(os.environ.get("AUTH_LOGIN_WINDOW_SECONDS", "900")))
+    auth_register_limit = max(1, int(os.environ.get("AUTH_REGISTER_LIMIT", "5")))
+    auth_register_window = max(60, int(os.environ.get("AUTH_REGISTER_WINDOW_SECONDS", "3600")))
+    otp_verify_limit = max(1, int(os.environ.get("OTP_VERIFY_LIMIT", "5")))
+    otp_verify_window = max(60, int(os.environ.get("OTP_VERIFY_WINDOW_SECONDS", "900")))
+
+    def consume_rate_limit(identifier: str, limit: int, window_seconds: int) -> tuple[str, int]:
+        now = int(time.time())
+        window_start = (now // window_seconds) * window_seconds
+        rate_key = hashlib.sha256(identifier.encode("utf-8")).hexdigest()
+        created_at = datetime.now(timezone.utc).isoformat()
+        with db.connection() as conn:
+            if now % 300 < 2:
+                conn.execute("DELETE FROM api_rate_limits WHERE window_start < ?", (now - 86400,))
+            conn.execute(
+                "INSERT OR IGNORE INTO api_rate_limits (rate_key, window_start, request_count, created_at) VALUES (?, ?, 0, ?)",
+                (rate_key, window_start, created_at),
+            )
+            updated = conn.execute(
+                "UPDATE api_rate_limits SET request_count = request_count + 1 WHERE rate_key = ? AND window_start = ? AND request_count < ?",
+                (rate_key, window_start, limit),
+            )
+            allowed = updated.rowcount == 1
+        if not allowed:
+            retry_after = max(1, window_start + window_seconds - now)
+            raise HTTPException(
+                status_code=429,
+                detail="Too many requests. Please wait before trying again.",
+                headers={"Retry-After": str(retry_after)},
+            )
+        return rate_key, window_start
+
+    def clear_rate_limit(rate_key: str, window_start: int) -> None:
+        with db.connection() as conn:
+            conn.execute(
+                "DELETE FROM api_rate_limits WHERE rate_key = ? AND window_start = ?",
+                (rate_key, window_start),
+            )
 
     def consume_ai_quota(user_id: str) -> None:
         usage_date = datetime.now(timezone.utc).date().isoformat()
@@ -187,6 +228,7 @@ def create_app(db_path: str | None = None) -> FastAPI:
     @application.post("/v1/auth/register", response_model=AuthResponse)
     def register(req: RegisterRequest) -> AuthResponse:
         try:
+            consume_rate_limit(f"register:{req.email.strip().lower()}", auth_register_limit, auth_register_window)
             # Public registration always creates a seeker. Admin provisioning is an
             # out-of-band operational action and is never triggered by email matching.
             return auth_service.register(req)
@@ -197,8 +239,13 @@ def create_app(db_path: str | None = None) -> FastAPI:
 
     @application.post("/v1/auth/login", response_model=AuthResponse)
     def login(req: LoginRequest) -> AuthResponse:
+        rate_key, window_start = consume_rate_limit(
+            f"login:{req.email.strip().lower()}", auth_login_limit, auth_login_window
+        )
         try:
-            return auth_service.login(req)
+            response = auth_service.login(req)
+            clear_rate_limit(rate_key, window_start)
+            return response
         except PermissionError as exc:
             raise HTTPException(status_code=401, detail=str(exc)) from exc
 
@@ -387,6 +434,7 @@ def create_app(db_path: str | None = None) -> FastAPI:
         booking_id: str, req: OTPVerifyRequest, user: TokenUser = Depends(current_user)
     ) -> PujaBooking:
         try:
+            consume_rate_limit(f"otp:{user.user_id}:{booking_id}", otp_verify_limit, otp_verify_window)
             return guruji_engine.verify_otp_and_start(booking_id, req.otp_code, user.user_id)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
