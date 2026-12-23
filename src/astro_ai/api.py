@@ -1,9 +1,10 @@
 import os
 from pathlib import Path
+from datetime import datetime, timezone
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from astro_ai.db import Database
 from astro_ai.auth import (
@@ -84,6 +85,22 @@ def create_app(db_path: str | None = None) -> FastAPI:
 
     application = FastAPI(title="AstroAI Global + Guruji & E-Puja Platform", version="2.0.0")
     current_user = create_current_user_dependency(db)
+    ai_daily_request_limit = max(1, int(os.environ.get("AI_DAILY_REQUEST_LIMIT", "20")))
+
+    def consume_ai_quota(user_id: str) -> None:
+        usage_date = datetime.now(timezone.utc).date().isoformat()
+        created_at = datetime.now(timezone.utc).isoformat()
+        with db.connection() as conn:
+            conn.execute(
+                "INSERT OR IGNORE INTO ai_usage (user_id, usage_date, request_count, created_at) VALUES (?, ?, 0, ?)",
+                (user_id, usage_date, created_at),
+            )
+            updated = conn.execute(
+                "UPDATE ai_usage SET request_count = request_count + 1 WHERE user_id = ? AND usage_date = ? AND request_count < ?",
+                (user_id, usage_date, ai_daily_request_limit),
+            )
+        if updated.rowcount != 1:
+            raise HTTPException(status_code=429, detail="Daily AI question limit reached. Please try again tomorrow.")
 
     def require_current_role(*allowed_roles: UserRole):
         def _checker(user: TokenUser = Depends(current_user)) -> TokenUser:
@@ -93,8 +110,8 @@ def create_app(db_path: str | None = None) -> FastAPI:
         return _checker
 
     class AskRequest(BaseModel):
-        question: str
-        chart: AstrologyChart
+        question: str = Field(min_length=1, max_length=2000)
+        chart: ChartRequest
 
     class LogPredictionRequest(BaseModel):
         category: str
@@ -196,8 +213,13 @@ def create_app(db_path: str | None = None) -> FastAPI:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     @application.post("/v1/ai/ask", response_model=AIResponse)
-    def ask_ai(req: AskRequest) -> AIResponse:
-        return orchestrator.ask(req.question, req.chart.model_dump())
+    def ask_ai(req: AskRequest, user: TokenUser = Depends(current_user)) -> AIResponse:
+        try:
+            chart = generate_chart(req.chart)
+            consume_ai_quota(user.user_id)
+            return orchestrator.ask(req.question, chart.model_dump())
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     @application.post("/v1/synastry/analyze", response_model=SynastryResult)
     def analyze_synastry(req: SynastryRequest) -> SynastryResult:
