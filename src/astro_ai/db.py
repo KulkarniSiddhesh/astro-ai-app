@@ -85,6 +85,10 @@ class Database:
         conn.execute("PRAGMA foreign_keys=ON;")
         try:
             yield conn
+            booking_columns = {row["name"] for row in conn.execute("PRAGMA table_info(bookings)").fetchall()}
+            for column in ("otp_hash", "otp_expires_at", "otp_verified_at"):
+                if column not in booking_columns:
+                    conn.execute(f"ALTER TABLE bookings ADD COLUMN {column} TEXT")
             conn.commit()
         except Exception:
             conn.rollback()
