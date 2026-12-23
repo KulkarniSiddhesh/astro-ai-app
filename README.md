@@ -44,6 +44,15 @@ alembic upgrade head
 PYTHONPATH=src uvicorn astro_ai.api:app --host 0.0.0.0 --port 8080
 ```
 
+## Astrology calculation conventions
+
+- Ephemeris dependency: XALEN 0.7.0, Apache-2.0. Attribution and license copies are in `THIRD_PARTY_NOTICES.md` and `licenses/`.
+- Vedic: Lahiri sidereal positions and Whole Sign houses.
+- Western: tropical positions and Placidus houses by default.
+- Vimshottari dasha: 365.2425 days per dasha year; this is an explicit product convention, not a claim that every Jyotish school uses the same year basis.
+- Panchang values are calculated at the birth timestamp. Local sunrise/day-boundary adjustment is still outstanding.
+- Golden vectors are checked in CI. XALEN's published accuracy figures are vendor-reported; independent AstroAI cross-validation and product sign-off remain launch gates.
+
 ## Environment configuration
 
 See `.env.example` for variable names. Production deployments must provide:
@@ -75,4 +84,4 @@ The existing suite is a baseline, not evidence of 100% coverage or production se
 4. Validate astrology calculations against licensed/approved ephemeris datasets.
 5. Complete PWA, accessibility, localization, observability, backup/restore and regional compliance work.
 
-See [Phase 0 architecture assessment (PR #2)](https://github.com/KulkarniSiddhesh/astro-ai-app/pull/2) for the baseline review and outstanding production blockers.
+See [Astrology engine conventions](docs/astrology-engine.md) and [Phase 0 architecture assessment (PR #2)](https://github.com/KulkarniSiddhesh/astro-ai-app/pull/2) for calculation policy and the baseline production blockers.
