@@ -53,7 +53,7 @@ jobs:
         run: alembic upgrade head
 
       - name: Compile source
-        run: python -m compileall -q src
+        run: python -m compileall -q src scripts
 
       - name: Build production container
         run: docker build --tag astroai-ci:latest .
