@@ -549,6 +549,52 @@
       });
     }
 
+    let modalReturnFocus = null;
+
+    function showModal(id, focusSelector) {
+      const modal = document.getElementById(id);
+      modalReturnFocus = document.activeElement;
+      modal.classList.remove('hidden');
+      modal.setAttribute('aria-hidden', 'false');
+      document.body.classList.add('overflow-hidden');
+      const focusTarget = focusSelector ? modal.querySelector(focusSelector) : modal.querySelector('button, input, select, textarea');
+      if (focusTarget) focusTarget.focus();
+    }
+
+    function hideModal(id) {
+      const modal = document.getElementById(id);
+      modal.classList.add('hidden');
+      modal.setAttribute('aria-hidden', 'true');
+      if (!document.querySelector('[role="dialog"]:not([aria-hidden="true"])')) {
+        document.body.classList.remove('overflow-hidden');
+      }
+      if (modalReturnFocus && typeof modalReturnFocus.focus === 'function') modalReturnFocus.focus();
+    }
+
+    document.addEventListener('keydown', event => {
+      const modal = document.querySelector('[role="dialog"]:not([aria-hidden="true"])');
+      if (!modal) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        hideModal(modal.id);
+        return;
+      }
+      if (event.key === 'Tab') {
+        const focusable = [...modal.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])')]
+          .filter(element => element.offsetParent !== null);
+        if (!focusable.length) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    });
+
     function openBookingModal(pujaId) {
       const p = catalogCache.find(x => x.puja_id === pujaId);
       if (!p) return;
@@ -564,7 +610,7 @@
       document.getElementById('bm-samagri').checked = false;
       document.getElementById('bm-result').classList.add('hidden');
       updateBookingModalUI();
-      document.getElementById('booking-modal').classList.remove('hidden');
+      showModal('booking-modal', '#bm-mode');
     }
 
     function updateBookingModalUI() {
@@ -586,9 +632,9 @@
     document.getElementById('filter-category').addEventListener('change', loadCatalog);
     document.getElementById('bm-mode').addEventListener('change', updateBookingModalUI);
     document.getElementById('bm-samagri').addEventListener('change', updateBookingModalUI);
-    document.getElementById('btn-close-booking').addEventListener('click', () => document.getElementById('booking-modal').classList.add('hidden'));
-    document.getElementById('btn-open-auth').addEventListener('click', () => document.getElementById('auth-modal').classList.remove('hidden'));
-    document.getElementById('btn-close-auth').addEventListener('click', () => document.getElementById('auth-modal').classList.add('hidden'));
+    document.getElementById('btn-close-booking').addEventListener('click', () => hideModal('booking-modal'));
+    document.getElementById('btn-open-auth').addEventListener('click', () => showModal('auth-modal', '#auth-email'));
+    document.getElementById('btn-close-auth').addEventListener('click', () => hideModal('auth-modal'));
     document.getElementById('btn-compute-both').addEventListener('click', computeChartAndConsensus);
     document.getElementById('chart-tradition').addEventListener('change', computeChartAndConsensus);
 
@@ -606,7 +652,7 @@
         });
         token = res.access_token;
         document.getElementById('btn-open-auth').textContent = res.user.full_name;
-        document.getElementById('auth-modal').classList.add('hidden');
+        hideModal('auth-modal');
         toast(`Welcome, ${res.user.full_name}!`);
       } catch (err) {
         toast(err.message);
