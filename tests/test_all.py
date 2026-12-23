@@ -59,7 +59,10 @@ class TestSecurityAndEphemeris(unittest.TestCase):
                 tradition=ChartTradition.WESTERN,
             )
         )
-        self.assertEqual(vedic.ayanamsha, "Lahiri")
+        self.assertIn("Lahiri", vedic.ayanamsha)
+        self.assertIn("XALEN Ephemeris", vedic.calculation_engine)
+        self.assertTrue(vedic.birth_mahadasha_lord)
+        self.assertTrue(vedic.active_mahadasha)
         self.assertEqual(western.ayanamsha, "Tropical (0.0°)")
         self.assertEqual(len(vedic.planets), 9)
         self.assertEqual(len(western.houses), 12)
@@ -567,3 +570,43 @@ class TestPaymentWebhookReconciliation(unittest.TestCase):
             headers={"Stripe-Signature": "t=1,v1=invalid"},
         )
         self.assertEqual(response.status_code, 400)
+
+
+class TestXalenEphemerisGoldenVectors(unittest.TestCase):
+    def test_j2000_tropical_sun_and_moon_reference_positions(self) -> None:
+        import xalen
+        jd = xalen.julian_day(2000, 1, 1, 12.0)
+        sun = xalen.planet_longitude(jd, 0)
+        moon = xalen.planet_longitude(jd, 1)
+        # Published XALEN 0.7.0 J2000 cross-check values; tolerance is 0.002 degrees.
+        self.assertAlmostEqual(sun, 280.3690, delta=0.002)
+        self.assertAlmostEqual(moon, 223.3235, delta=0.002)
+
+    def test_daylight_saving_ambiguous_and_nonexistent_birth_times(self) -> None:
+        with self.assertRaisesRegex(ValueError, "ambiguous"):
+            generate_chart(ChartRequest(
+                birth_date="2024-11-03", birth_time="01:30", latitude=40.7,
+                longitude=-74.0, timezone="America/New_York",
+            ))
+        first = generate_chart(ChartRequest(
+            birth_date="2024-11-03", birth_time="01:30", latitude=40.7,
+            longitude=-74.0, timezone="America/New_York", fold=0,
+        ))
+        second = generate_chart(ChartRequest(
+            birth_date="2024-11-03", birth_time="01:30", latitude=40.7,
+            longitude=-74.0, timezone="America/New_York", fold=1,
+        ))
+        self.assertNotEqual(first.utc_timestamp, second.utc_timestamp)
+        with self.assertRaisesRegex(ValueError, "does not exist"):
+            generate_chart(ChartRequest(
+                birth_date="2024-03-10", birth_time="02:30", latitude=40.7,
+                longitude=-74.0, timezone="America/New_York",
+            ))
+
+    def test_vedic_house_system_is_explicitly_whole_sign(self) -> None:
+        with self.assertRaisesRegex(ValueError, "Whole Sign"):
+            generate_chart(ChartRequest(
+                birth_date="1994-06-15", birth_time="09:15", latitude=19.076,
+                longitude=72.8777, timezone="Asia/Kolkata", tradition=ChartTradition.VEDIC,
+                house_system="placidus",
+            ))
