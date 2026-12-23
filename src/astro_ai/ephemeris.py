@@ -63,6 +63,7 @@ class PlanetPosition(BaseModel):
 class AstrologyChart(BaseModel):
     tradition: ChartTradition
     ayanamsha: str
+    house_system: str
     timezone_used: str
     utc_timestamp: str
     lagna_sign: str
@@ -237,6 +238,7 @@ def generate_chart(req: ChartRequest) -> AstrologyChart:
     return AstrologyChart(
         tradition=req.tradition,
         ayanamsha=f"Lahiri ({ayanamsa_deg:.6f}°)" if is_vedic else "Tropical (0.0°)",
+        house_system=house_system.replace("_", " ").title(),
         timezone_used=req.timezone,
         utc_timestamp=dt_utc.isoformat(),
         lagna_sign=_sign_name(ascendant),
