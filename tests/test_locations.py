@@ -115,6 +115,20 @@ class TestGlobalLocationSearch(unittest.TestCase):
             with self.subTest(expected=expected):
                 self.assertEqual(finder.timezone_at(lat=latitude, lng=longitude), expected)
 
+    def test_registration_rejects_unknown_timezone(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app = create_app(db_path=str(Path(directory) / "invalid-timezone.db"))
+            response = TestClient(app).post(
+                "/v1/auth/register",
+                json={
+                    "email": "invalid-zone@example.com",
+                    "full_name": "Invalid Zone",
+                    "password": "StrongPassword123!",
+                    "preferred_timezone": "Mars/Olympus",
+                },
+            )
+            self.assertEqual(response.status_code, 422)
+
 
 if __name__ == "__main__":
     unittest.main()
