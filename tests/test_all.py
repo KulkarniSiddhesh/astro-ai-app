@@ -257,12 +257,48 @@ class TestGlobalPlatformEndToEnd(unittest.TestCase):
         self.assertEqual(ics_res.status_code, 200)
         self.assertIn("BEGIN:VCALENDAR", ics_res.text)
 
+        import hashlib
+        seeker_id = seeker_res.json()["user"]["user_id"]
+        db = Database(self._tmp.name)
+        email_rate_key = hashlib.sha256(b"login:global@example.com").hexdigest()
+        with db.connection() as conn:
+            conn.execute(
+                "INSERT INTO payment_events (event_pk, provider, provider_event_id, event_type, booking_id, received_at, payload_sha256) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                ("evt_privacy_1", "stripe", "evt_privacy_1", "payment_intent.succeeded", usd_booking["booking_id"], "2026-12-23T00:00:00+00:00", "a" * 64),
+            )
+            conn.execute(
+                "INSERT INTO audit_logs (log_id, actor_user_id, action, target_id, created_at) VALUES (?, ?, ?, ?, ?)",
+                ("audit_privacy_1", seeker_id, "booking_paid", usd_booking["booking_id"], "2026-12-23T00:00:00+00:00"),
+            )
+            conn.execute(
+                "INSERT INTO ai_usage (user_id, usage_date, request_count, created_at) VALUES (?, ?, ?, ?)",
+                (seeker_id, "2026-12-23", 3, "2026-12-23T00:00:00+00:00"),
+            )
+            conn.execute(
+                "INSERT INTO api_rate_limits (rate_key, window_start, request_count, created_at) VALUES (?, ?, ?, ?)",
+                (email_rate_key, 1892707200, 1, "2026-12-23T00:00:00+00:00"),
+            )
+
         export = self.client.get("/v1/privacy/export", headers=seeker_hdr).json()
         self.assertEqual(len(export["bookings"]), 2)
         self.assertEqual(len(export["habits"]), 1)
         self.assertEqual(len(export["birth_profiles"]), 1)
         self.assertEqual(export["birth_profiles"][0]["birth_data"]["full_name"], "Alex Rivera")
+        self.assertIn("booking_paid", [row["action"] for row in export["account_activity"]])
+        self.assertEqual(len(export["payment_events"]), 1)
+        self.assertEqual(export["ai_usage"][0]["request_count"], 3)
+
         self.assertEqual(self.client.delete("/v1/privacy/account", headers=seeker_hdr).json()["status"], "deleted")
+        with db.connection() as conn:
+            self.assertIsNone(conn.execute("SELECT user_id FROM users WHERE user_id = ?", (seeker_id,)).fetchone())
+            self.assertEqual(conn.execute("SELECT COUNT(*) AS n FROM bookings WHERE user_id = ?", (seeker_id,)).fetchone()["n"], 0)
+            self.assertEqual(conn.execute("SELECT COUNT(*) AS n FROM birth_profiles WHERE user_id = ?", (seeker_id,)).fetchone()["n"], 0)
+            self.assertEqual(conn.execute("SELECT COUNT(*) AS n FROM habits WHERE user_id = ?", (seeker_id,)).fetchone()["n"], 0)
+            self.assertEqual(conn.execute("SELECT COUNT(*) AS n FROM ai_usage WHERE user_id = ?", (seeker_id,)).fetchone()["n"], 0)
+            self.assertEqual(conn.execute("SELECT COUNT(*) AS n FROM audit_logs WHERE actor_user_id = ?", (seeker_id,)).fetchone()["n"], 0)
+            self.assertIsNone(conn.execute("SELECT booking_id FROM payment_events WHERE event_pk = ?", ("evt_privacy_1",)).fetchone()["booking_id"])
+            self.assertEqual(conn.execute("SELECT COUNT(*) AS n FROM api_rate_limits WHERE rate_key = ?", (email_rate_key,)).fetchone()["n"], 0)
+            self.assertEqual(conn.execute("SELECT COUNT(*) AS n FROM audit_logs WHERE action = 'user_account_erased'").fetchone()["n"], 1)
 
 
 if __name__ == "__main__":
