@@ -287,13 +287,14 @@ def create_app(db_path: str | None = None) -> FastAPI:
         return {"marketplace_booking_enabled": marketplace_booking_enabled}
 
     @application.get("/v1/locations/search")
-    def search_locations(q: str = Query(min_length=2, max_length=100)) -> list[dict[str, str | float]]:
+    def search_locations(request: Request, q: str = Query(min_length=2, max_length=100)) -> list[dict[str, str | float]]:
         """Search global settlements using OpenStreetMap-derived Photon data.
 
         Results are cached in-process to reduce upstream traffic. The public pilot
         must retain OpenStreetMap attribution and treat this free geocoder as a
         best-effort dependency, not an availability SLA.
         """
+        nonlocal location_last_upstream_request
         query = " ".join(q.split())
         if len(query) < 2:
             return []
