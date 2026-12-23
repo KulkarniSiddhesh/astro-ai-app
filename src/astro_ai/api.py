@@ -387,12 +387,20 @@ def create_app(db_path: str | None = None) -> FastAPI:
     async def payment_webhook(
         provider: PaymentProvider,
         request: Request,
-        x_signature: str = Header(default=""),
+        razorpay_signature: str = Header(default="", alias="X-Razorpay-Signature"),
+        stripe_signature: str = Header(default="", alias="Stripe-Signature"),
+        razorpay_event_id: str = Header(default="", alias="X-Razorpay-Event-Id"),
     ) -> dict[str, str]:
         raw_body = await request.body()
-        if not payment_gateway.verify_webhook(provider, raw_body, x_signature):
-            raise HTTPException(status_code=400, detail="Invalid webhook signature")
-        return {"status": "verified", "provider": provider.value}
+        signature = razorpay_signature if provider == PaymentProvider.RAZORPAY else stripe_signature
+        try:
+            return payment_gateway.process_webhook(
+                provider, raw_body, signature, razorpay_event_id or None
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     # --- GDPR / DPDP Privacy Compliance ---
     @application.get("/v1/privacy/export")
