@@ -1,0 +1,195 @@
+import hashlib
+import hmac
+import os
+from enum import Enum
+from uuid import uuid4
+
+import httpx
+from pydantic import BaseModel
+
+from astro_ai.db import Database
+
+
+class PaymentProvider(str, Enum):
+    STRIPE = "stripe"
+    RAZORPAY = "razorpay"
+
+
+# Baseline FX rates relative to 1 USD (override via live FX feed in production)
+FX_RATES_FROM_USD: dict[str, float] = {
+    "USD": 1.0,
+    "INR": 84.0,
+    "GBP": 0.79,
+    "EUR": 0.92,
+    "CAD": 1.38,
+    "AUD": 1.52,
+    "SGD": 1.34,
+    "AED": 3.67,
+}
+
+CURRENCY_SYMBOLS: dict[str, str] = {
+    "USD": "$",
+    "INR": "₹",
+    "GBP": "£",
+    "EUR": "€",
+    "CAD": "C$",
+    "AUD": "A$",
+    "SGD": "S$",
+    "AED": "AED ",
+}
+
+
+def select_provider(currency: str) -> PaymentProvider:
+    cur = currency.upper()
+    if cur not in FX_RATES_FROM_USD:
+        raise ValueError(f"Unsupported currency: {cur}")
+    return PaymentProvider.RAZORPAY if cur == "INR" else PaymentProvider.STRIPE
+
+
+def convert_usd_to_minor(amount_usd: float, currency: str) -> int:
+    cur = currency.upper()
+    if cur not in FX_RATES_FROM_USD:
+        raise ValueError(f"Unsupported currency: {cur}")
+    converted = amount_usd * FX_RATES_FROM_USD[cur]
+    return int(round(converted * 100))
+
+
+class CreateOrderRequest(BaseModel):
+    booking_id: str
+
+
+class PaymentOrderResponse(BaseModel):
+    provider: PaymentProvider
+    order_id: str
+    booking_id: str
+    amount_minor: int
+    currency: str
+    public_key: str
+    mode: str
+
+
+class VerifyPaymentRequest(BaseModel):
+    booking_id: str
+    provider_order_id: str
+    provider_payment_id: str
+    signature: str
+
+
+class PaymentGateway:
+    """Global multi-currency payment router: Razorpay (INR) + Stripe (USD/GBP/EUR/CAD/AUD/SGD/AED)."""
+
+    def __init__(
+        self,
+        db: Database,
+        razorpay_key_id: str | None = None,
+        razorpay_key_secret: str | None = None,
+        razorpay_webhook_secret: str | None = None,
+        stripe_publishable_key: str | None = None,
+        stripe_secret_key: str | None = None,
+        stripe_webhook_secret: str | None = None,
+    ) -> None:
+        self._db = db
+        self.razorpay_key_id = razorpay_key_id or os.environ.get("RAZORPAY_KEY_ID", "rzp_test_astroai")
+        self.razorpay_key_secret = razorpay_key_secret or os.environ.get("RAZORPAY_KEY_SECRET", "rzp_test_secret")
+        self.razorpay_webhook_secret = razorpay_webhook_secret or os.environ.get("RAZORPAY_WEBHOOK_SECRET", "whsec_rzp_test")
+        self.stripe_publishable_key = stripe_publishable_key or os.environ.get("STRIPE_PUBLISHABLE_KEY", "pk_test_astroai")
+        self.stripe_secret_key = stripe_secret_key or os.environ.get("STRIPE_SECRET_KEY", "sk_test_astroai")
+        self.stripe_webhook_secret = stripe_webhook_secret or os.environ.get("STRIPE_WEBHOOK_SECRET", "whsec_stripe_test")
+
+    def create_order(self, booking_id: str, user_id: str) -> PaymentOrderResponse:
+        with self._db.connection() as conn:
+            row = conn.execute(
+                "SELECT booking_id, user_id, currency, total_amount_minor, payment_provider FROM bookings WHERE booking_id = ?",
+                (booking_id,),
+            ).fetchone()
+            if not row:
+                raise KeyError(f"Booking {booking_id} not found")
+            if row["user_id"] != user_id:
+                raise PermissionError("Cannot create payment order for another user's booking")
+
+            currency = row["currency"]
+            amount_minor = int(row["total_amount_minor"])
+            provider = PaymentProvider(row["payment_provider"])
+
+            if provider == PaymentProvider.RAZORPAY:
+                if os.environ.get("RAZORPAY_LIVE_API") == "1":
+                    resp = httpx.post(
+                        "https://api.razorpay.com/v1/orders",
+                        auth=(self.razorpay_key_id, self.razorpay_key_secret),
+                        json={"amount": amount_minor, "currency": "INR", "receipt": booking_id},
+                        timeout=10.0,
+                    )
+                    resp.raise_for_status()
+                    order_id = resp.json()["id"]
+                    mode = "live"
+                else:
+                    order_id = f"order_{uuid4().hex[:14]}"
+                    mode = "test"
+                public_key = self.razorpay_key_id
+            else:
+                if os.environ.get("STRIPE_LIVE_API") == "1":
+                    resp = httpx.post(
+                        "https://api.stripe.com/v1/payment_intents",
+                        auth=(self.stripe_secret_key, ""),
+                        data={
+                            "amount": str(amount_minor),
+                            "currency": currency.lower(),
+                            "metadata[booking_id]": booking_id,
+                        },
+                        timeout=10.0,
+                    )
+                    resp.raise_for_status()
+                    order_id = resp.json()["id"]
+                    mode = "live"
+                else:
+                    order_id = f"pi_{uuid4().hex[:14]}"
+                    mode = "test"
+                public_key = self.stripe_publishable_key
+
+            conn.execute(
+                "UPDATE bookings SET provider_order_id = ? WHERE booking_id = ?",
+                (order_id, booking_id),
+            )
+
+        return PaymentOrderResponse(
+            provider=provider,
+            order_id=order_id,
+            booking_id=booking_id,
+            amount_minor=amount_minor,
+            currency=currency,
+            public_key=public_key,
+            mode=mode,
+        )
+
+    def sign_payment(self, provider: PaymentProvider, order_id: str, payment_id: str) -> str:
+        secret = self.razorpay_key_secret if provider == PaymentProvider.RAZORPAY else self.stripe_secret_key
+        msg = f"{order_id}|{payment_id}".encode("utf-8")
+        return hmac.new(secret.encode("utf-8"), msg, hashlib.sha256).hexdigest()
+
+    def verify_payment(self, req: VerifyPaymentRequest) -> dict[str, str]:
+        with self._db.connection() as conn:
+            row = conn.execute(
+                "SELECT booking_id, payment_provider, provider_order_id FROM bookings WHERE booking_id = ? AND provider_order_id = ?",
+                (req.booking_id, req.provider_order_id),
+            ).fetchone()
+            if not row:
+                raise KeyError("Booking or matching payment order not found.")
+            provider = PaymentProvider(row["payment_provider"])
+            expected = self.sign_payment(provider, req.provider_order_id, req.provider_payment_id)
+            if not hmac.compare_digest(expected, req.signature):
+                raise ValueError(f"Invalid {provider.value} payment signature.")
+            conn.execute(
+                "UPDATE bookings SET payment_status = 'PAID', provider_payment_id = ? WHERE booking_id = ?",
+                (req.provider_payment_id, req.booking_id),
+            )
+        return {
+            "status": "PAID",
+            "provider": provider.value,
+            "booking_id": req.booking_id,
+            "payment_id": req.provider_payment_id,
+        }
+
+    def verify_webhook(self, provider: PaymentProvider, raw_body: bytes, signature: str) -> bool:
+        secret = self.razorpay_webhook_secret if provider == PaymentProvider.RAZORPAY else self.stripe_webhook_secret
+        expected = hmac.new(secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
+        return hmac.compare_digest(expected, signature)

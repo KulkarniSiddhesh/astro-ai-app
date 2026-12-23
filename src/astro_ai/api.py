@@ -1,0 +1,424 @@
+import os
+from pathlib import Path
+
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
+from fastapi.responses import HTMLResponse, PlainTextResponse
+from pydantic import BaseModel
+
+from astro_ai.db import Database
+from astro_ai.auth import (
+    AuthResponse,
+    AuthService,
+    LoginRequest,
+    RegisterRequest,
+    TokenUser,
+    UserRole,
+    get_current_user,
+    require_role,
+)
+from astro_ai.ephemeris import AstrologyChart, ChartRequest, generate_chart
+from astro_ai.ai_orchestrator import AIResponse, GroundedAIOrchestrator
+from astro_ai.journal import PredictionEntry, PredictionJournal
+from astro_ai.guruji import (
+    BookingStatus,
+    DeliveryMode,
+    GurujiDispatchEngine,
+    GurujiProfile,
+    GurujiRegisterRequest,
+    KYCStatus,
+    NearbyGurujiResult,
+    PujaBooking,
+    PujaBookingRequest,
+    PujaPackage,
+)
+from astro_ai.payments import (
+    CreateOrderRequest,
+    FX_RATES_FROM_USD,
+    PaymentGateway,
+    PaymentOrderResponse,
+    PaymentProvider,
+    VerifyPaymentRequest,
+)
+from astro_ai.security import BirthPII, PIIVault
+from astro_ai.novel_engine import (
+    BirthTimeRectificationRequest,
+    BirthTimeRectificationResponse,
+    CalibrationRequest,
+    CalibrationResponse,
+    ConsensusVectorResponse,
+    DecisionWindowRequest,
+    DecisionWindowResponse,
+    ProofOfRitualCertificate,
+    ProofOfRitualRequest,
+    compute_bayesian_calibration,
+    compute_cross_tradition_consensus,
+    generate_proof_of_ritual,
+    rectify_birth_time,
+    simulate_decision_windows,
+)
+from astro_ai.services import (
+    BirthProfileService,
+    CreateHabitRequest,
+    HabitItem,
+    HabitTrackerService,
+    PrivacyService,
+    SynastryRequest,
+    SynastryResult,
+    build_muhurat_ics,
+    compute_synastry,
+)
+
+
+def create_app(db_path: str | None = None) -> FastAPI:
+    db = Database(db_path=db_path) if db_path else Database()
+    auth_service = AuthService(db)
+    journal = PredictionJournal(db)
+    guruji_engine = GurujiDispatchEngine(db)
+    payment_gateway = PaymentGateway(db)
+    orchestrator = GroundedAIOrchestrator.from_env()
+    vault = PIIVault()
+    profile_service = BirthProfileService(db, vault)
+    habit_service = HabitTrackerService(db)
+    privacy_service = PrivacyService(db)
+
+    bootstrap_admin = os.environ.get("ADMIN_BOOTSTRAP_EMAIL")
+    web_index = Path(__file__).resolve().parents[2] / "web" / "index.html"
+
+    application = FastAPI(title="AstroAI Global + Guruji & E-Puja Platform", version="2.0.0")
+
+    class AskRequest(BaseModel):
+        question: str
+        chart: AstrologyChart
+
+    class LogPredictionRequest(BaseModel):
+        category: str
+        statement: str
+
+    class OutcomeRequest(BaseModel):
+        accurate: bool
+        notes: str
+
+    class SaveProfileRequest(BaseModel):
+        label: str
+        pii: BirthPII
+        tradition: str = "vedic"
+
+    class NearbyRequest(BaseModel):
+        latitude: float
+        longitude: float
+        puja_id: str
+        preferred_language: str | None = None
+        delivery_mode: DeliveryMode = DeliveryMode.IN_PERSON
+
+    class KYCReviewRequest(BaseModel):
+        status: KYCStatus
+
+    class AvailabilityRequest(BaseModel):
+        available: bool
+
+    class StatusUpdateRequest(BaseModel):
+        status: BookingStatus
+
+    class OTPVerifyRequest(BaseModel):
+        otp_code: str
+
+    @application.get("/", response_class=HTMLResponse)
+    def serve_web_app() -> HTMLResponse:
+        if web_index.exists():
+            return HTMLResponse(content=web_index.read_text(encoding="utf-8"))
+        return HTMLResponse(content="<h1>AstroAI Global</h1>", status_code=200)
+
+    @application.get("/healthz")
+    def healthz() -> dict[str, str]:
+        return {"status": "ok", "version": "2.0.0"}
+
+    @application.get("/v1/config/currencies")
+    def list_currencies() -> dict[str, float]:
+        return FX_RATES_FROM_USD
+
+    # --- Auth Routes (Privilege-escalation hardened) ---
+    @application.post("/v1/auth/register", response_model=AuthResponse)
+    def register(req: RegisterRequest) -> AuthResponse:
+        try:
+            res = auth_service.register(req)
+            if bootstrap_admin and res.user.email == bootstrap_admin.strip().lower():
+                promoted = auth_service.promote_to_admin(res.user.email)
+                return auth_service.login(LoginRequest(email=promoted.email, password=req.password))
+            return res
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except FileExistsError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @application.post("/v1/auth/login", response_model=AuthResponse)
+    def login(req: LoginRequest) -> AuthResponse:
+        try:
+            return auth_service.login(req)
+        except PermissionError as exc:
+            raise HTTPException(status_code=401, detail=str(exc)) from exc
+
+    @application.get("/v1/auth/me", response_model=TokenUser)
+    def me(user: TokenUser = Depends(get_current_user)) -> TokenUser:
+        return user
+
+    # --- Encrypted Birth Profiles (AES-256-GCM) ---
+    @application.post("/v1/profiles")
+    def save_birth_profile(
+        req: SaveProfileRequest, user: TokenUser = Depends(get_current_user)
+    ) -> dict[str, str]:
+        pid = profile_service.save_profile(user.user_id, req.label, req.pii, req.tradition)
+        return {"profile_id": pid}
+
+    @application.get("/v1/profiles/{profile_id}", response_model=BirthPII)
+    def get_birth_profile(
+        profile_id: str, user: TokenUser = Depends(get_current_user)
+    ) -> BirthPII:
+        try:
+            return profile_service.get_profile(user.user_id, profile_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    # --- Astrology Chart (Vedic + Western, Timezone-Aware) & AI ---
+    @application.post("/v1/charts/generate", response_model=AstrologyChart)
+    def create_chart(req: ChartRequest) -> AstrologyChart:
+        try:
+            return generate_chart(req)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @application.post("/v1/ai/ask", response_model=AIResponse)
+    def ask_ai(req: AskRequest) -> AIResponse:
+        return orchestrator.ask(req.question, req.chart.model_dump())
+
+    @application.post("/v1/synastry/analyze", response_model=SynastryResult)
+    def analyze_synastry(req: SynastryRequest) -> SynastryResult:
+        return compute_synastry(req)
+
+    @application.get("/v1/calendar/muhurat.ics", response_class=PlainTextResponse)
+    def export_muhurat_ics(
+        title: str = Query(default="Auspicious Muhurat Window"),
+        date: str = Query(default="20261224"),
+        start: str = Query(default="0630"),
+        end: str = Query(default="0715"),
+        description: str = Query(default="Personalized AstroAI Muhurat reminder"),
+    ) -> PlainTextResponse:
+        ics = build_muhurat_ics(title, date, start, end, description)
+        return PlainTextResponse(
+            content=ics,
+            media_type="text/calendar",
+            headers={"Content-Disposition": 'attachment; filename="muhurat.ics"'},
+        )
+
+    # --- Habit & Remedy Tracker (21/40-day) ---
+    @application.post("/v1/habits", response_model=HabitItem)
+    def create_habit(
+        req: CreateHabitRequest, user: TokenUser = Depends(get_current_user)
+    ) -> HabitItem:
+        return habit_service.create_habit(user.user_id, req)
+
+    @application.get("/v1/habits", response_model=list[HabitItem])
+    def list_habits(user: TokenUser = Depends(get_current_user)) -> list[HabitItem]:
+        return habit_service.list_habits(user.user_id)
+
+    @application.post("/v1/habits/{habit_id}/checkin", response_model=HabitItem)
+    def checkin_habit(
+        habit_id: str, user: TokenUser = Depends(get_current_user)
+    ) -> HabitItem:
+        try:
+            return habit_service.checkin(habit_id, user.user_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    # --- Prediction Accuracy Journal ---
+    @application.post("/v1/journal/predictions", response_model=PredictionEntry)
+    def log_prediction(
+        req: LogPredictionRequest, user: TokenUser = Depends(get_current_user)
+    ) -> PredictionEntry:
+        return journal.log_prediction(user.user_id, req.category, req.statement)
+
+    @application.post("/v1/journal/predictions/{prediction_id}/outcome", response_model=PredictionEntry)
+    def record_outcome(
+        prediction_id: str, req: OutcomeRequest, _user: TokenUser = Depends(get_current_user)
+    ) -> PredictionEntry:
+        try:
+            return journal.record_outcome(prediction_id, req.accurate, req.notes)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @application.get("/v1/journal/accuracy")
+    def get_accuracy(user: TokenUser = Depends(get_current_user)) -> dict[str, float]:
+        return {"accuracy_percent": journal.get_accuracy_rate(user.user_id)}
+
+    # --- Global Puja Catalog & Guruji Onboarding / KYC / Dispatch ---
+    @application.get("/v1/pujas/catalog", response_model=list[PujaPackage])
+    def list_pujas(
+        currency: str = Query(default="USD"),
+        category: str | None = Query(default=None),
+        delivery_mode: DeliveryMode | None = Query(default=None),
+    ) -> list[PujaPackage]:
+        try:
+            return guruji_engine.list_catalog(currency, category, delivery_mode)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @application.post("/v1/guruji/register", response_model=GurujiProfile)
+    def register_guruji(
+        req: GurujiRegisterRequest, user: TokenUser = Depends(get_current_user)
+    ) -> GurujiProfile:
+        try:
+            return guruji_engine.register_guruji(user.user_id, req)
+        except FileExistsError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @application.get("/v1/admin/gurujis", response_model=list[GurujiProfile])
+    def admin_list_gurujis(
+        kyc_status: KYCStatus | None = Query(default=None),
+        _admin: TokenUser = Depends(require_role(UserRole.ADMIN)),
+    ) -> list[GurujiProfile]:
+        return guruji_engine.list_gurujis(kyc_status)
+
+    @application.post("/v1/guruji/{guruji_id}/kyc", response_model=GurujiProfile)
+    def review_guruji_kyc(
+        guruji_id: str,
+        req: KYCReviewRequest,
+        admin: TokenUser = Depends(require_role(UserRole.ADMIN)),
+    ) -> GurujiProfile:
+        try:
+            return guruji_engine.review_kyc(guruji_id, req.status, admin.user_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @application.post("/v1/guruji/availability", response_model=GurujiProfile)
+    def toggle_availability(
+        req: AvailabilityRequest, user: TokenUser = Depends(get_current_user)
+    ) -> GurujiProfile:
+        try:
+            return guruji_engine.set_availability(user.user_id, req.available)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @application.post("/v1/guruji/nearby", response_model=list[NearbyGurujiResult])
+    def find_nearby_gurujis(req: NearbyRequest) -> list[NearbyGurujiResult]:
+        try:
+            return guruji_engine.find_nearby(
+                req.latitude, req.longitude, req.puja_id, req.preferred_language, req.delivery_mode
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @application.post("/v1/guruji/book", response_model=PujaBooking)
+    def book_guruji(
+        req: PujaBookingRequest, user: TokenUser = Depends(get_current_user)
+    ) -> PujaBooking:
+        try:
+            return guruji_engine.create_booking(user.user_id, req)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except LookupError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @application.post("/v1/guruji/bookings/{booking_id}/status", response_model=PujaBooking)
+    def update_guruji_booking_status(
+        booking_id: str, req: StatusUpdateRequest, _user: TokenUser = Depends(get_current_user)
+    ) -> PujaBooking:
+        try:
+            return guruji_engine.update_status(booking_id, req.status)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @application.post("/v1/guruji/bookings/{booking_id}/verify-otp", response_model=PujaBooking)
+    def verify_guruji_otp(
+        booking_id: str, req: OTPVerifyRequest, _user: TokenUser = Depends(get_current_user)
+    ) -> PujaBooking:
+        try:
+            return guruji_engine.verify_otp_and_start(booking_id, req.otp_code)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    # --- Global Multi-Currency Payments (Stripe + Razorpay) ---
+    @application.post("/v1/payments/create-order", response_model=PaymentOrderResponse)
+    def create_payment_order(
+        req: CreateOrderRequest, user: TokenUser = Depends(get_current_user)
+    ) -> PaymentOrderResponse:
+        try:
+            return payment_gateway.create_order(req.booking_id, user.user_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+    @application.post("/v1/payments/verify")
+    def verify_payment(
+        req: VerifyPaymentRequest, _user: TokenUser = Depends(get_current_user)
+    ) -> dict[str, str]:
+        try:
+            return payment_gateway.verify_payment(req)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @application.post("/v1/payments/webhook/{provider}")
+    async def payment_webhook(
+        provider: PaymentProvider,
+        request: Request,
+        x_signature: str = Header(default=""),
+    ) -> dict[str, str]:
+        raw_body = await request.body()
+        if not payment_gateway.verify_webhook(provider, raw_body, x_signature):
+            raise HTTPException(status_code=400, detail="Invalid webhook signature")
+        return {"status": "verified", "provider": provider.value}
+
+    # --- GDPR / DPDP Privacy Compliance ---
+    @application.get("/v1/privacy/export")
+    def export_data(user: TokenUser = Depends(get_current_user)) -> dict:
+        return privacy_service.export_user_data(user.user_id)
+
+    @application.delete("/v1/privacy/account")
+    def delete_account(user: TokenUser = Depends(get_current_user)) -> dict[str, str]:
+        privacy_service.delete_user_account(user.user_id)
+        return {"status": "deleted"}
+
+    # --- Novel / Patent-Candidate Engines ---
+    @application.post("/v1/novel/cross-tradition-consensus", response_model=ConsensusVectorResponse)
+    def cross_tradition_consensus(req: ChartRequest) -> ConsensusVectorResponse:
+        try:
+            return compute_cross_tradition_consensus(req)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @application.post("/v1/novel/bayesian-calibration", response_model=CalibrationResponse)
+    def bayesian_calibration(req: CalibrationRequest) -> CalibrationResponse:
+        try:
+            return compute_bayesian_calibration(req)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @application.post("/v1/novel/proof-of-ritual", response_model=ProofOfRitualCertificate)
+    def proof_of_ritual(
+        req: ProofOfRitualRequest, _user: TokenUser = Depends(get_current_user)
+    ) -> ProofOfRitualCertificate:
+        return generate_proof_of_ritual(req)
+
+    @application.post("/v1/ai/decision-windows", response_model=DecisionWindowResponse)
+    def decision_windows(req: DecisionWindowRequest) -> DecisionWindowResponse:
+        try:
+            return simulate_decision_windows(req)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @application.post("/v1/ai/rectify-birth-time", response_model=BirthTimeRectificationResponse)
+    def btr_rectify(req: BirthTimeRectificationRequest) -> BirthTimeRectificationResponse:
+        try:
+            return rectify_birth_time(req)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    return application
+
+
+app = create_app()

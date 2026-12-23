@@ -1,0 +1,241 @@
+import base64
+import hashlib
+import hmac
+import json
+import os
+import secrets
+import time
+from datetime import datetime, timezone
+from enum import Enum
+from uuid import uuid4
+
+from fastapi import Depends, HTTPException, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pydantic import BaseModel
+
+from astro_ai.db import Database
+
+
+class UserRole(str, Enum):
+    SEEKER = "seeker"
+    GURUJI = "guruji"
+    ADMIN = "admin"
+
+
+class TokenUser(BaseModel):
+    user_id: str
+    email: str
+    full_name: str
+    role: UserRole
+    preferred_currency: str = "USD"
+    preferred_timezone: str = "UTC"
+    preferred_language: str = "English"
+
+
+class RegisterRequest(BaseModel):
+    email: str
+    full_name: str
+    password: str
+    preferred_currency: str = "USD"
+    preferred_timezone: str = "UTC"
+    preferred_language: str = "English"
+
+
+class LoginRequest(BaseModel):
+    email: str
+    password: str
+
+
+class AuthResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    user: TokenUser
+
+
+def _load_jwt_secret() -> str:
+    configured = os.environ.get("JWT_SECRET_KEY")
+    if configured:
+        return configured
+    if os.environ.get("ENV", "development").lower() == "production":
+        raise RuntimeError("JWT_SECRET_KEY must be set in production.")
+    # Ephemeral cryptographically random secret for local dev/testing (never static hardcoded)
+    return secrets.token_urlsafe(48)
+
+
+_SECRET_KEY = _load_jwt_secret()
+_security_scheme = HTTPBearer(auto_error=False)
+
+
+def hash_password(password: str) -> str:
+    salt = secrets.token_hex(16)
+    dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 100_000)
+    return f"{salt}${dk.hex()}"
+
+
+def verify_password(password: str, stored_hash: str) -> bool:
+    salt, expected_hex = stored_hash.split("$", 1)
+    dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 100_000)
+    return hmac.compare_digest(dk.hex(), expected_hex)
+
+
+def _b64url_encode(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
+
+
+def _b64url_decode(data: str) -> bytes:
+    padding = "=" * (-len(data) % 4)
+    return base64.urlsafe_b64decode((data + padding).encode("ascii"))
+
+
+def create_access_token(user: TokenUser, ttl_seconds: int = 3600) -> str:
+    header = _b64url_encode(json.dumps({"alg": "HS256", "typ": "JWT"}).encode("utf-8"))
+    payload_dict = {
+        "sub": user.user_id,
+        "email": user.email,
+        "full_name": user.full_name,
+        "role": user.role.value,
+        "cur": user.preferred_currency,
+        "tz": user.preferred_timezone,
+        "lang": user.preferred_language,
+        "exp": int(time.time()) + ttl_seconds,
+    }
+    payload = _b64url_encode(json.dumps(payload_dict).encode("utf-8"))
+    signing_input = f"{header}.{payload}".encode("ascii")
+    sig = hmac.new(_SECRET_KEY.encode("utf-8"), signing_input, hashlib.sha256).digest()
+    return f"{header}.{payload}.{_b64url_encode(sig)}"
+
+
+def decode_access_token(token: str) -> TokenUser:
+    parts = token.split(".")
+    if len(parts) != 3:
+        raise ValueError("Invalid JWT format")
+    header_b64, payload_b64, sig_b64 = parts
+    signing_input = f"{header_b64}.{payload_b64}".encode("ascii")
+    expected_sig = hmac.new(_SECRET_KEY.encode("utf-8"), signing_input, hashlib.sha256).digest()
+    if not hmac.compare_digest(_b64url_decode(sig_b64), expected_sig):
+        raise ValueError("Invalid token signature")
+    payload = json.loads(_b64url_decode(payload_b64).decode("utf-8"))
+    if payload.get("exp", 0) < int(time.time()):
+        raise ValueError("Token expired")
+    return TokenUser(
+        user_id=payload["sub"],
+        email=payload["email"],
+        full_name=payload["full_name"],
+        role=UserRole(payload["role"]),
+        preferred_currency=payload.get("cur", "USD"),
+        preferred_timezone=payload.get("tz", "UTC"),
+        preferred_language=payload.get("lang", "English"),
+    )
+
+
+class AuthService:
+    def __init__(self, db: Database) -> None:
+        self._db = db
+
+    def register(self, req: RegisterRequest) -> AuthResponse:
+        email = req.email.strip().lower()
+        if "@" not in email or "." not in email.split("@")[-1]:
+            raise ValueError("Valid email address is required.")
+        if len(req.password) < 8:
+            raise ValueError("Password must be at least 8 characters.")
+        user_id = str(uuid4())
+        pw_hash = hash_password(req.password)
+        now = datetime.now(timezone.utc).isoformat()
+        # Security fix: Public registration NEVER grants 'admin'. Always starts as 'seeker'.
+        assigned_role = UserRole.SEEKER
+        with self._db.connection() as conn:
+            existing = conn.execute("SELECT user_id FROM users WHERE email = ?", (email,)).fetchone()
+            if existing:
+                raise FileExistsError("Email is already registered.")
+            conn.execute(
+                """
+                INSERT INTO users (
+                    user_id, email, full_name, password_hash, role,
+                    preferred_currency, preferred_timezone, preferred_language, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    user_id,
+                    email,
+                    req.full_name.strip(),
+                    pw_hash,
+                    assigned_role.value,
+                    req.preferred_currency.upper(),
+                    req.preferred_timezone,
+                    req.preferred_language,
+                    now,
+                ),
+            )
+            conn.execute(
+                "INSERT INTO audit_logs (log_id, actor_user_id, action, target_id, created_at) VALUES (?, ?, ?, ?, ?)",
+                (str(uuid4()), user_id, "USER_REGISTERED", user_id, now),
+            )
+        user = TokenUser(
+            user_id=user_id,
+            email=email,
+            full_name=req.full_name.strip(),
+            role=assigned_role,
+            preferred_currency=req.preferred_currency.upper(),
+            preferred_timezone=req.preferred_timezone,
+            preferred_language=req.preferred_language,
+        )
+        return AuthResponse(access_token=create_access_token(user), user=user)
+
+    def promote_to_admin(self, email: str) -> TokenUser:
+        """Internal server-side bootstrap helper (never exposed as a public endpoint)."""
+        norm_email = email.strip().lower()
+        with self._db.connection() as conn:
+            row = conn.execute("SELECT * FROM users WHERE email = ?", (norm_email,)).fetchone()
+            if not row:
+                raise KeyError(f"User {norm_email} not found")
+            conn.execute("UPDATE users SET role = 'admin' WHERE user_id = ?", (row["user_id"],))
+            conn.execute(
+                "INSERT INTO audit_logs (log_id, actor_user_id, action, target_id, created_at) VALUES (?, ?, ?, ?, ?)",
+                (str(uuid4()), row["user_id"], "ADMIN_PROMOTED", row["user_id"], datetime.now(timezone.utc).isoformat()),
+            )
+        return TokenUser(
+            user_id=row["user_id"],
+            email=row["email"],
+            full_name=row["full_name"],
+            role=UserRole.ADMIN,
+            preferred_currency=row["preferred_currency"],
+            preferred_timezone=row["preferred_timezone"],
+            preferred_language=row["preferred_language"],
+        )
+
+    def login(self, req: LoginRequest) -> AuthResponse:
+        email = req.email.strip().lower()
+        with self._db.connection() as conn:
+            row = conn.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
+        if not row or not verify_password(req.password, row["password_hash"]):
+            raise PermissionError("Invalid email or password.")
+        user = TokenUser(
+            user_id=row["user_id"],
+            email=row["email"],
+            full_name=row["full_name"],
+            role=UserRole(row["role"]),
+            preferred_currency=row["preferred_currency"],
+            preferred_timezone=row["preferred_timezone"],
+            preferred_language=row["preferred_language"],
+        )
+        return AuthResponse(access_token=create_access_token(user), user=user)
+
+
+def get_current_user(
+    creds: HTTPAuthorizationCredentials | None = Depends(_security_scheme),
+) -> TokenUser:
+    if not creds:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required")
+    try:
+        return decode_access_token(creds.credentials)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
+
+
+def require_role(*allowed_roles: UserRole):
+    def _checker(user: TokenUser = Depends(get_current_user)) -> TokenUser:
+        if user.role not in allowed_roles:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Insufficient permissions")
+        return user
+
+    return _checker
