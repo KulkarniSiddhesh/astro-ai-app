@@ -321,3 +321,106 @@ class TestNovelEngines(unittest.TestCase):
         )
         self.assertGreaterEqual(btr.confidence_score, 0.55)
         self.assertGreaterEqual(len(btr.candidates), 1)
+
+
+class TestSecurityAuthorizationHardening(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
+        self._tmp.close()
+        self.client = TestClient(create_app(db_path=self._tmp.name))
+        self.user_a = self._register("owner@example.com")
+        self.user_b = self._register("other@example.com")
+        self.headers_a = {"Authorization": f"Bearer {self.user_a['access_token']}"}
+        self.headers_b = {"Authorization": f"Bearer {self.user_b['access_token']}"}
+
+    def tearDown(self) -> None:
+        if os.path.exists(self._tmp.name):
+            os.remove(self._tmp.name)
+
+    def _register(self, email: str) -> dict:
+        response = self.client.post(
+            "/v1/auth/register",
+            json={"email": email, "full_name": "Test User", "password": "Password123!"},
+        )
+        self.assertEqual(response.status_code, 200)
+        return response.json()
+
+    def test_public_admin_bootstrap_email_never_promotes_registrant(self) -> None:
+        from unittest.mock import patch
+        with patch.dict(os.environ, {"ADMIN_BOOTSTRAP_EMAIL": "ops@example.com"}):
+            app = create_app(db_path=self._tmp.name)
+            client = TestClient(app)
+            response = client.post(
+                "/v1/auth/register",
+                json={"email": "ops@example.com", "full_name": "Unverified", "password": "Password123!"},
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["user"]["role"], "seeker")
+
+    def test_prediction_outcome_is_owner_scoped(self) -> None:
+        prediction = self.client.post(
+            "/v1/journal/predictions",
+            headers=self.headers_a,
+            json={"category": "career", "statement": "A test prediction"},
+        ).json()
+        path = f"/v1/journal/predictions/{prediction['prediction_id']}/outcome"
+        payload = {"accurate": True, "notes": "test"}
+        self.assertEqual(self.client.post(path, headers=self.headers_b, json=payload).status_code, 404)
+        self.assertEqual(self.client.post(path, headers=self.headers_a, json=payload).status_code, 200)
+
+    def test_booking_mutation_and_payment_verification_are_owner_scoped(self) -> None:
+        booking_response = self.client.post(
+            "/v1/guruji/book",
+            headers=self.headers_a,
+            json={
+                "puja_id": "rudrabhishek",
+                "delivery_mode": "TEMPLE_SANKALP",
+                "currency": "INR",
+                "address": "Test address",
+            },
+        )
+        self.assertEqual(booking_response.status_code, 200)
+        booking = booking_response.json()
+        self.assertNotIn("otp_code", booking)
+
+        status_path = f"/v1/guruji/bookings/{booking['booking_id']}/status"
+        self.assertEqual(
+            self.client.post(status_path, headers=self.headers_b, json={"status": "CANCELLED"}).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.post(status_path, headers=self.headers_a, json={"status": "COMPLETED"}).status_code,
+            403,
+        )
+
+        order_response = self.client.post(
+            "/v1/payments/create-order",
+            headers=self.headers_a,
+            json={"booking_id": booking["booking_id"]},
+        )
+        self.assertEqual(order_response.status_code, 200)
+        order = order_response.json()
+        gateway = PaymentGateway(Database(self._tmp.name))
+        signature = gateway.sign_payment(PaymentProvider.RAZORPAY, order["order_id"], "pay_cross_user")
+        verify_response = self.client.post(
+            "/v1/payments/verify",
+            headers=self.headers_b,
+            json={
+                "booking_id": booking["booking_id"],
+                "provider_order_id": order["order_id"],
+                "provider_payment_id": "pay_cross_user",
+                "signature": signature,
+            },
+        )
+        self.assertEqual(verify_response.status_code, 403)
+
+    def test_deleted_account_token_is_rejected(self) -> None:
+        response = self.client.delete("/v1/privacy/account", headers=self.headers_a)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.client.get("/v1/auth/me", headers=self.headers_a).status_code, 401)
+
+    def test_pii_vault_requires_configured_key_in_production(self) -> None:
+        from unittest.mock import patch
+        with patch.dict(os.environ, {"ENV": "production"}, clear=True):
+            with self.assertRaises(RuntimeError):
+                PIIVault()
