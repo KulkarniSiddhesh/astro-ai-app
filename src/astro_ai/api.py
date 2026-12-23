@@ -105,8 +105,7 @@ def create_app(db_path: str | None = None) -> FastAPI:
         rate_key = hashlib.sha256(identifier.encode("utf-8")).hexdigest()
         created_at = datetime.now(timezone.utc).isoformat()
         with db.connection() as conn:
-            if now % 300 < 2:
-                conn.execute("DELETE FROM api_rate_limits WHERE window_start < ?", (now - 86400,))
+            conn.execute("DELETE FROM api_rate_limits WHERE window_start < ?", (now - 86400,))
             conn.execute(
                 "INSERT OR IGNORE INTO api_rate_limits (rate_key, window_start, request_count, created_at) VALUES (?, ?, 0, ?)",
                 (rate_key, window_start, created_at),
