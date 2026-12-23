@@ -8,7 +8,7 @@ AstroAI Global is an early-stage AI-assisted astrology and Guruji / e-Puja marke
 - PostgreSQL is the intended deployed system of record, managed through Alembic migrations.
 - SQLite remains supported for local development and isolated unit tests.
 - Birth-profile PII is encrypted with AES-256-GCM; production requires a persistent `PII_MASTER_KEY_B64`.
-- Payment integrations are currently scaffolding. Production order creation requires real provider credentials and live-mode flags; direct payment confirmation intentionally fails closed until provider-specific webhook reconciliation is implemented.
+- Stripe PaymentIntent and Razorpay order adapters, provider-specific signed webhook verification, idempotent payment-event storage, owner-scoped payment status and checkout UI are implemented. Live provider accounts, credentials, checkout flows and refund operations have not yet been exercised in a production-like merchant environment. Production direct-confirmation API is disabled; payment state is updated from verified webhooks.
 - The HTML frontend is a prototype, not yet a complete installable PWA.
 
 ## Local development (SQLite)
@@ -52,7 +52,7 @@ See `.env.example` for variable names. Production deployments must provide:
 - `JWT_SECRET_KEY` with a high-entropy secret.
 - `PII_MASTER_KEY_B64` containing a persistent 32-byte key encoded as URL-safe Base64.
 - Both Stripe and Razorpay credentials and webhook secrets.
-- `STRIPE_LIVE_API=1` and `RAZORPAY_LIVE_API=1` only after provider accounts and checkout flows have been fully validated.
+- `STRIPE_LIVE_API=1` and `RAZORPAY_LIVE_API=1` only after provider accounts, webhook endpoints, checkout flows, reconciliation and refund operations have been fully validated.
 - `ENV=production`.
 
 Do not commit real credentials or production PII.

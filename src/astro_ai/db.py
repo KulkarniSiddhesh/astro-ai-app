@@ -211,5 +211,16 @@ class Database:
                     target_id TEXT,
                     created_at TEXT NOT NULL
                 );
+
+                CREATE TABLE IF NOT EXISTS payment_events (
+                    event_pk TEXT PRIMARY KEY,
+                    provider TEXT NOT NULL,
+                    provider_event_id TEXT NOT NULL,
+                    event_type TEXT NOT NULL,
+                    booking_id TEXT,
+                    received_at TEXT NOT NULL,
+                    payload_sha256 TEXT NOT NULL,
+                    UNIQUE(provider, provider_event_id)
+                );
                 """
             )
