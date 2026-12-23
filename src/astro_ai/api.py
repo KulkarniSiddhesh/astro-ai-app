@@ -89,7 +89,51 @@ def create_app(db_path: str | None = None) -> FastAPI:
 
     web_index = Path(__file__).resolve().parents[2] / "web" / "index.html"
 
+    configure_logging()
     application = FastAPI(title="AstroAI Global + Guruji & E-Puja Platform", version="2.0.0")
+    http_logger = logging.getLogger("astroai.http")
+
+    @application.middleware("http")
+    async def request_observability(request: Request, call_next):
+        candidate = request.headers.get("x-request-id", "")
+        request_id = candidate if re.fullmatch(r"[A-Za-z0-9._-]{1,64}", candidate) else str(uuid4())
+        started = time.perf_counter()
+        try:
+            response = await call_next(request)
+        except Exception as exc:
+            route = request.scope.get("route")
+            http_logger.error(
+                "http_request_failed",
+                extra={
+                    "request_id": request_id,
+                    "http_method": request.method,
+                    "http_route": getattr(route, "path", "unmatched"),
+                    "status_code": 500,
+                    "duration_ms": round((time.perf_counter() - started) * 1000, 2),
+                    "exception_type": type(exc).__name__,
+                },
+            )
+            raise
+
+        route = request.scope.get("route")
+        http_logger.info(
+            "http_request_complete",
+            extra={
+                "request_id": request_id,
+                "http_method": request.method,
+                "http_route": getattr(route, "path", "unmatched"),
+                "status_code": response.status_code,
+                "duration_ms": round((time.perf_counter() - started) * 1000, 2),
+            },
+        )
+        response.headers["X-Request-ID"] = request_id
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=(self)")
+        if request.url.path.startswith("/v1/"):
+            response.headers["Cache-Control"] = "no-store"
+        return response
     current_user = create_current_user_dependency(db)
     ai_daily_request_limit = max(1, int(os.environ.get("AI_DAILY_REQUEST_LIMIT", "20")))
     auth_login_limit = max(1, int(os.environ.get("AUTH_LOGIN_LIMIT", "10")))
