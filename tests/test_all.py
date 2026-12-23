@@ -188,7 +188,7 @@ class TestGlobalPlatformEndToEnd(unittest.TestCase):
         ).json()
         self.assertEqual(usd_booking["payment_provider"], "stripe")
         self.assertIn("https://epuja.astroai.global/live/", usd_booking["meeting_url"])
-        self.assertRegex(usd_booking["customer_otp"], r"^\\d{6}$")
+        self.assertRegex(usd_booking["customer_otp"], r"^\d{6}$")
         otp_path = f"/v1/guruji/bookings/{usd_booking['booking_id']}/verify-otp"
         db = Database(self._tmp.name)
         with db.connection() as conn:
