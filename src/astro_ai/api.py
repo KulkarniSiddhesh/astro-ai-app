@@ -78,7 +78,7 @@ def create_app(db_path: str | None = None) -> FastAPI:
     vault = PIIVault()
     profile_service = BirthProfileService(db, vault)
     habit_service = HabitTrackerService(db)
-    privacy_service = PrivacyService(db)
+    privacy_service = PrivacyService(db, vault)
 
     web_index = Path(__file__).resolve().parents[2] / "web" / "index.html"
 
