@@ -10,6 +10,7 @@ from uuid import uuid4
 
 import httpx
 from pydantic import BaseModel
+from babel.numbers import get_currency_precision
 
 from astro_ai.db import Database
 
@@ -79,7 +80,8 @@ def convert_usd_to_minor(amount_usd: float, currency: str) -> int:
     if cur not in rates:
         raise ValueError(f"Unsupported currency: {cur}")
     converted = amount_usd * rates[cur]
-    return int(round(converted * 100))
+    minor_digits = get_currency_precision(cur)
+    return int(round(converted * (10 ** minor_digits)))
 
 
 class CreateOrderRequest(BaseModel):
