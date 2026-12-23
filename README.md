@@ -76,7 +76,7 @@ python -m http.server 8080 --directory web
 npm run test:e2e
 ```
 
-GitHub Actions installs dependencies, applies migrations against PostgreSQL, compiles the Python source, builds the production container, runs unit/integration tests and executes Playwright + axe accessibility/PWA smoke checks. PostgreSQL integration tests are skipped when `DATABASE_URL` is not provided. The automated axe scan currently covers the initial homepage state and does not certify every interactive state as WCAG 2.2 AA.
+GitHub Actions installs dependencies, applies migrations against PostgreSQL, compiles Python source and migration scripts, builds the production container, validates Azure Bicep, runs unit/integration tests and executes Playwright + axe accessibility/PWA smoke checks. A separate workflow publishes branch/SHA-tagged images to GHCR on main. PostgreSQL integration tests are skipped when `DATABASE_URL` is not provided. The automated axe scan currently covers the initial homepage state and does not certify every interactive state as WCAG 2.2 AA.
 
 The existing suite is a baseline, not evidence of 100% coverage or production security. The pytest coverage threshold in `pyproject.toml` is not currently the CI acceptance gate.
 
@@ -88,4 +88,4 @@ The existing suite is a baseline, not evidence of 100% coverage or production se
 4. Validate astrology calculations against licensed/approved ephemeris datasets.
 5. Complete PWA, accessibility, localization, observability, backup/restore and regional compliance work.
 
-See [observability and operations](docs/observability-operations.md), [authentication and abuse controls](docs/authentication-abuse-controls.md), [SQLite-to-PostgreSQL migration runbook](docs/sqlite-to-postgres.md), [AI safety and privacy controls](docs/ai-safety-and-privacy.md), [Astrology engine conventions](docs/astrology-engine.md) and [Phase 0 architecture assessment (PR #2)](https://github.com/KulkarniSiddhesh/astro-ai-app/pull/2) for calculation policy and the baseline production blockers.
+See [Azure staging infrastructure](infra/azure/README.md), [observability and operations](docs/observability-operations.md), [authentication and abuse controls](docs/authentication-abuse-controls.md), [SQLite-to-PostgreSQL migration runbook](docs/sqlite-to-postgres.md), [AI safety and privacy controls](docs/ai-safety-and-privacy.md), [Astrology engine conventions](docs/astrology-engine.md) and [Phase 0 architecture assessment (PR #2)](https://github.com/KulkarniSiddhesh/astro-ai-app/pull/2) for calculation policy and the baseline production blockers.
