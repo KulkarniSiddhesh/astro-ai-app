@@ -85,7 +85,9 @@ jobs:
           docker logout ghcr.io
 
       - name: Validate infrastructure
-        run: az bicep build --file infra/azure/main.bicep
+        run: |
+          az bicep install
+          az bicep build --file infra/azure/main.bicep
 
       - name: Azure login using GitHub OIDC
         uses: azure/login@v2
