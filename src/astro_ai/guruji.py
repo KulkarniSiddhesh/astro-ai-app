@@ -7,8 +7,9 @@ import os
 from datetime import datetime, timedelta, timezone
 from enum import Enum
 from uuid import uuid4
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 from babel.numbers import get_currency_precision
 
 from astro_ai.db import Database
@@ -284,6 +285,15 @@ class GurujiRegisterRequest(BaseModel):
     vedic_cert_id: str
     latitude: float
     longitude: float
+
+    @field_validator("timezone")
+    @classmethod
+    def validate_timezone(cls, value: str) -> str:
+        try:
+            ZoneInfo(value)
+        except (ZoneInfoNotFoundError, ValueError) as exc:
+            raise ValueError("timezone must be a valid IANA timezone.") from exc
+        return value
 
 
 class GurujiProfile(BaseModel):
