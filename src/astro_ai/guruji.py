@@ -287,8 +287,23 @@ class GurujiProfile(BaseModel):
     available: bool
 
 
+class PublicGurujiProfile(BaseModel):
+    """Minimal public profile; never expose direct contact details or exact coordinates."""
+    guruji_id: str
+    name: str
+    country: str
+    city: str
+    timezone: str
+    languages: list[str]
+    specialties: list[str]
+    offers_video_epuja: bool
+    kyc_status: KYCStatus
+    rating: float
+    completed_pujas: int
+
+
 class NearbyGurujiResult(BaseModel):
-    guruji: GurujiProfile
+    guruji: PublicGurujiProfile
     distance_km: float
     eta_minutes: int
 
@@ -325,7 +340,6 @@ class PujaBooking(BaseModel):
     payment_provider: str
     scheduled_at_utc: str
     status: BookingStatus
-    otp_code: str
     payment_status: str
 
 
@@ -384,7 +398,6 @@ def _row_to_booking(row) -> PujaBooking:
         payment_provider=row["payment_provider"],
         scheduled_at_utc=row["scheduled_at_utc"],
         status=BookingStatus(row["status"]),
-        otp_code=row["otp_code"],
         payment_status=row["payment_status"],
     )
 
@@ -556,7 +569,16 @@ class GurujiDispatchEngine:
                 continue
             dist = _haversine_km(latitude, longitude, g.latitude, g.longitude)
             eta = 5 if delivery_mode != DeliveryMode.IN_PERSON else max(10, int(round(dist * 4.5)) + 5)
-            matches.append(NearbyGurujiResult(guruji=g, distance_km=dist, eta_minutes=eta))
+            matches.append(NearbyGurujiResult(
+                guruji=PublicGurujiProfile(
+                    guruji_id=g.guruji_id, name=g.name, country=g.country, city=g.city,
+                    timezone=g.timezone, languages=g.languages, specialties=g.specialties,
+                    offers_video_epuja=g.offers_video_epuja, kyc_status=g.kyc_status,
+                    rating=g.rating, completed_pujas=g.completed_pujas,
+                ),
+                distance_km=dist,
+                eta_minutes=eta,
+            ))
 
         if delivery_mode == DeliveryMode.IN_PERSON:
             matches.sort(key=lambda m: (m.distance_km, -m.guruji.rating))
@@ -656,29 +678,60 @@ class GurujiDispatchEngine:
             row = conn.execute("SELECT * FROM bookings WHERE booking_id = ?", (booking_id,)).fetchone()
         return _row_to_booking(row)
 
-    def update_status(self, booking_id: str, new_status: BookingStatus) -> PujaBooking:
+    def update_status(
+        self, booking_id: str, new_status: BookingStatus, actor_user_id: str, actor_role: str
+    ) -> PujaBooking:
         with self._db.connection() as conn:
             row = conn.execute("SELECT * FROM bookings WHERE booking_id = ?", (booking_id,)).fetchone()
             if not row:
                 raise KeyError(f"Booking {booking_id} not found")
-            conn.execute(
-                "UPDATE bookings SET status = ? WHERE booking_id = ?",
-                (new_status.value, booking_id),
-            )
+
+            is_admin = actor_role == "admin"
+            is_customer = row["user_id"] == actor_user_id
+            guruji = conn.execute(
+                "SELECT guruji_id FROM gurujis WHERE user_id = ?", (actor_user_id,)
+            ).fetchone()
+            is_assigned_guruji = bool(guruji and guruji["guruji_id"] == row["guruji_id"])
+            if not (is_admin or is_customer or is_assigned_guruji):
+                raise PermissionError("You are not authorized to update this booking.")
+
+            current = BookingStatus(row["status"])
+            if is_customer and not is_admin and new_status != BookingStatus.CANCELLED:
+                raise PermissionError("Customers may only request booking cancellation.")
+            if is_assigned_guruji and not is_admin and new_status not in {BookingStatus.EN_ROUTE, BookingStatus.COMPLETED}:
+                raise PermissionError("Guruji may only update assigned booking progress.")
+            allowed = {
+                BookingStatus.REQUESTED: {BookingStatus.MATCHED, BookingStatus.CANCELLED},
+                BookingStatus.MATCHED: {BookingStatus.EN_ROUTE, BookingStatus.CANCELLED},
+                BookingStatus.EN_ROUTE: {BookingStatus.ARRIVED, BookingStatus.CANCELLED},
+                BookingStatus.ARRIVED: {BookingStatus.COMPLETED, BookingStatus.CANCELLED},
+                BookingStatus.COMPLETED: set(),
+                BookingStatus.CANCELLED: set(),
+            }
+            if new_status not in allowed[current] and not (is_admin and new_status == current):
+                raise ValueError(f"Invalid booking transition: {current.value} -> {new_status.value}")
+
+            conn.execute("UPDATE bookings SET status = ? WHERE booking_id = ?", (new_status.value, booking_id))
             if new_status in {BookingStatus.COMPLETED, BookingStatus.CANCELLED} and row["guruji_id"]:
-                conn.execute(
-                    "UPDATE gurujis SET available = 1 WHERE guruji_id = ?",
-                    (row["guruji_id"],),
-                )
+                conn.execute("UPDATE gurujis SET available = 1 WHERE guruji_id = ?", (row["guruji_id"],))
             updated = conn.execute("SELECT * FROM bookings WHERE booking_id = ?", (booking_id,)).fetchone()
         return _row_to_booking(updated)
 
-    def verify_otp_and_start(self, booking_id: str, otp_code: str) -> PujaBooking:
+    def verify_otp_and_start(
+        self, booking_id: str, otp_code: str, actor_user_id: str
+    ) -> PujaBooking:
         with self._db.connection() as conn:
             row = conn.execute("SELECT * FROM bookings WHERE booking_id = ?", (booking_id,)).fetchone()
             if not row:
                 raise KeyError(f"Booking {booking_id} not found")
-            if row["otp_code"] != otp_code:
+            guruji = conn.execute(
+                "SELECT guruji_id FROM gurujis WHERE user_id = ?", (actor_user_id,)
+            ).fetchone()
+            if not guruji or guruji["guruji_id"] != row["guruji_id"]:
+                raise PermissionError("Only the assigned Guruji can verify this booking OTP.")
+            if row["status"] not in {BookingStatus.MATCHED.value, BookingStatus.EN_ROUTE.value}:
+                raise ValueError("Booking is not in a state that accepts arrival verification.")
+            if not secrets.compare_digest(str(row["otp_code"]), str(otp_code)):
                 raise ValueError("Invalid doorstep OTP code.")
             conn.execute(
                 "UPDATE bookings SET status = ? WHERE booking_id = ?",
