@@ -749,7 +749,7 @@
     });
 
     async function doAuth(ep) {
-      if (!detectedTz) { toast('Your local timezone could not be detected. Enable automatic timezone detection before registering.'); return; }
+      if (ep === '/v1/auth/register' && !detectedTz) { toast('Your local timezone could not be detected. Enable automatic timezone detection before registering.'); return; }
       try {
         const res = await apiFetch(ep, {
           method: 'POST',
@@ -758,7 +758,7 @@
             password: document.getElementById('auth-password').value,
             full_name: document.getElementById('auth-name').value || 'Global User',
             preferred_currency: document.getElementById('global-currency').value,
-            preferred_timezone: detectedTz
+            preferred_timezone: detectedTz || undefined
           })
         });
         token = res.access_token;
