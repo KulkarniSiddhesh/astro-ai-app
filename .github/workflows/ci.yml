@@ -17,7 +17,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     services:
       postgres:
         image: postgres:16-alpine
@@ -62,3 +62,24 @@ jobs:
         env:
           ENV: test
         run: PYTHONPATH=src python -m unittest discover -s tests -v
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install browser test dependencies
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+
+      - name: Serve web app for browser tests
+        run: |
+          python -m http.server 8080 --bind 0.0.0.0 --directory web > /tmp/astroai-web.log 2>&1 &
+          for i in {1..30}; do
+            curl -fsS http://localhost:8080/ >/dev/null && break
+            sleep 1
+          done
+
+      - name: Run accessibility and PWA browser tests
+        run: npm run test:e2e

@@ -1,0 +1,21 @@
+{
+  "id": "/",
+  "name": "AstroAI Global",
+  "short_name": "AstroAI",
+  "description": "Grounded Vedic and Western astrology with verified Guruji services.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f8fafc",
+  "theme_color": "#312e81",
+  "categories": ["lifestyle", "education"],
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
