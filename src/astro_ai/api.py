@@ -383,6 +383,17 @@ def create_app(db_path: str | None = None) -> FastAPI:
         except RuntimeError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
 
+    @application.get("/v1/payments/status/{booking_id}")
+    def get_payment_status(
+        booking_id: str, user: TokenUser = Depends(current_user)
+    ) -> dict[str, str]:
+        try:
+            return payment_gateway.get_payment_status(booking_id, user.user_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+
     @application.post("/v1/payments/webhook/{provider}")
     async def payment_webhook(
         provider: PaymentProvider,
