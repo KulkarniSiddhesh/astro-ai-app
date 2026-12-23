@@ -43,6 +43,7 @@ Do not connect real customers, payment credentials, production birth data, or ve
 | P0-08 | Astrology correctness | Planet positions use simplified mean-motion approximations; ascendant, Navamsa, Dasha and Panchang logic are not production-grade astronomical calculations. | Adopt a licensed/approved ephemeris, document calculation conventions, and pass golden datasets across timezones and historical dates. |
 | P0-09 | Frontend injection | User-entered questions and AI output are interpolated into `innerHTML`. | Render untrusted content as text or use a vetted sanitizer; add XSS regression tests. |
 | P0-10 | Ritual evidence | The proof endpoint accepts caller-supplied hashes and labels a hash manifest as signed/tamper-evident without verifying source media or producing a digital signature. | Model evidence provenance, verify uploaded media, sign canonical manifests with managed keys, and use accurate product language. |
+| P0-11 | Admin bootstrap | When `ADMIN_BOOTSTRAP_EMAIL` is configured, public self-registration of that email triggers admin promotion. There is no email verification before promotion. | Replace this with a one-time, out-of-band bootstrap process requiring a controlled secret or identity-provider authorization. |
 
 ## Additional P1 gaps
 
