@@ -18,9 +18,9 @@
 ## Verified release evidence
 
 - The main branch CI passed on the integrated PRs, including PostgreSQL migrations, Python tests, Docker build, Bicep compilation and browser accessibility/PWA checks.
-- GHCR published the main image for commit `a491778bea9d6c566ca33d8f2856437838f2a59d`:
-  `ghcr.io/kulkarnisiddhesh/astro-ai-app:a491778bea9d6c566ca33d8f2856437838f2a59d`
-- The image was published successfully; no Azure resources have been deployed yet.
+- GHCR published the main image for commit `74a197398cfcc5edfc1f097cb9ddd6a3ef1dcce3`:
+  `ghcr.io/kulkarnisiddhesh/astro-ai-app:74a197398cfcc5edfc1f097cb9ddd6a3ef1dcce3`
+- The latest integrated main image was published successfully for commit `74a197398cfcc5edfc1f097cb9ddd6a3ef1dcce3`; no Azure resources have been deployed yet.
 - The uploaded ZIP archive and temporary extraction workflow are no longer in `main`.
 
 ## P0 — required before staging deployment
