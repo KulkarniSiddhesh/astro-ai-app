@@ -8,13 +8,15 @@ COPY alembic.ini .
 COPY migrations/ migrations/
 COPY src/ src/
 COPY web/ web/
+COPY licenses/ licenses/
+COPY THIRD_PARTY_NOTICES.md .
 
 RUN pip install --no-cache-dir . && chown -R appuser:appuser /app
 
 USER appuser
 EXPOSE 8080
 
-HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
+HEALTHCHECK --interval=30s --timeout=3s --start-period=30s --retries=5 \
   CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8080/healthz')"
 
 CMD ["sh", "-c", "alembic upgrade head && uvicorn astro_ai.api:app --host 0.0.0.0 --port 8080"]

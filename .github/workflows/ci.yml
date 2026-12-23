@@ -36,10 +36,10 @@ jobs:
       DATABASE_URL: postgresql://astro:astro_ci_pass@localhost:5432/astro_ai
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.11"
           cache: pip
@@ -64,7 +64,7 @@ jobs:
         run: PYTHONPATH=src python -m unittest discover -s tests -v
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 22
 

@@ -1,4 +1,9 @@
 import os
+import hashlib
+import logging
+import re
+import time
+from uuid import uuid4
 from pathlib import Path
 from datetime import datetime, timezone
 
@@ -7,6 +12,7 @@ from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse
 from pydantic import BaseModel, Field
 
 from astro_ai.db import Database
+from astro_ai.observability import configure_logging, configure_tracing
 from astro_ai.auth import (
     AuthResponse,
     AuthService,
@@ -83,9 +89,91 @@ def create_app(db_path: str | None = None) -> FastAPI:
 
     web_index = Path(__file__).resolve().parents[2] / "web" / "index.html"
 
+    configure_logging()
     application = FastAPI(title="AstroAI Global + Guruji & E-Puja Platform", version="2.0.0")
+    http_logger = logging.getLogger("astroai.http")
+
+    @application.middleware("http")
+    async def request_observability(request: Request, call_next):
+        candidate = request.headers.get("x-request-id", "")
+        request_id = candidate if re.fullmatch(r"[A-Za-z0-9._-]{1,64}", candidate) else str(uuid4())
+        started = time.perf_counter()
+        try:
+            response = await call_next(request)
+        except Exception as exc:
+            route = request.scope.get("route")
+            http_logger.error(
+                "http_request_failed",
+                extra={
+                    "request_id": request_id,
+                    "http_method": request.method,
+                    "http_route": getattr(route, "path", "unmatched"),
+                    "status_code": 500,
+                    "duration_ms": round((time.perf_counter() - started) * 1000, 2),
+                    "exception_type": type(exc).__name__,
+                },
+            )
+            raise
+
+        route = request.scope.get("route")
+        http_logger.info(
+            "http_request_complete",
+            extra={
+                "request_id": request_id,
+                "http_method": request.method,
+                "http_route": getattr(route, "path", "unmatched"),
+                "status_code": response.status_code,
+                "duration_ms": round((time.perf_counter() - started) * 1000, 2),
+            },
+        )
+        response.headers["X-Request-ID"] = request_id
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=(self)")
+        if request.url.path.startswith("/v1/"):
+            response.headers["Cache-Control"] = "no-store"
+        return response
     current_user = create_current_user_dependency(db)
     ai_daily_request_limit = max(1, int(os.environ.get("AI_DAILY_REQUEST_LIMIT", "20")))
+    auth_login_limit = max(1, int(os.environ.get("AUTH_LOGIN_LIMIT", "10")))
+    auth_login_window = max(60, int(os.environ.get("AUTH_LOGIN_WINDOW_SECONDS", "900")))
+    auth_register_limit = max(1, int(os.environ.get("AUTH_REGISTER_LIMIT", "5")))
+    auth_register_window = max(60, int(os.environ.get("AUTH_REGISTER_WINDOW_SECONDS", "3600")))
+    otp_verify_limit = max(1, int(os.environ.get("OTP_VERIFY_LIMIT", "5")))
+    otp_verify_window = max(60, int(os.environ.get("OTP_VERIFY_WINDOW_SECONDS", "900")))
+
+    def consume_rate_limit(identifier: str, limit: int, window_seconds: int) -> tuple[str, int]:
+        now = int(time.time())
+        window_start = (now // window_seconds) * window_seconds
+        rate_key = hashlib.sha256(identifier.encode("utf-8")).hexdigest()
+        created_at = datetime.now(timezone.utc).isoformat()
+        with db.connection() as conn:
+            conn.execute("DELETE FROM api_rate_limits WHERE window_start < ?", (now - 86400,))
+            conn.execute(
+                "INSERT OR IGNORE INTO api_rate_limits (rate_key, window_start, request_count, created_at) VALUES (?, ?, 0, ?)",
+                (rate_key, window_start, created_at),
+            )
+            updated = conn.execute(
+                "UPDATE api_rate_limits SET request_count = request_count + 1 WHERE rate_key = ? AND window_start = ? AND request_count < ?",
+                (rate_key, window_start, limit),
+            )
+            allowed = updated.rowcount == 1
+        if not allowed:
+            retry_after = max(1, window_start + window_seconds - now)
+            raise HTTPException(
+                status_code=429,
+                detail="Too many requests. Please wait before trying again.",
+                headers={"Retry-After": str(retry_after)},
+            )
+        return rate_key, window_start
+
+    def clear_rate_limit(rate_key: str, window_start: int) -> None:
+        with db.connection() as conn:
+            conn.execute(
+                "DELETE FROM api_rate_limits WHERE rate_key = ? AND window_start = ?",
+                (rate_key, window_start),
+            )
 
     def consume_ai_quota(user_id: str) -> None:
         usage_date = datetime.now(timezone.utc).date().isoformat()
@@ -187,9 +275,14 @@ def create_app(db_path: str | None = None) -> FastAPI:
     @application.post("/v1/auth/register", response_model=AuthResponse)
     def register(req: RegisterRequest) -> AuthResponse:
         try:
+            rate_key, window_start = consume_rate_limit(
+                f"register:{req.email.strip().lower()}", auth_register_limit, auth_register_window
+            )
             # Public registration always creates a seeker. Admin provisioning is an
             # out-of-band operational action and is never triggered by email matching.
-            return auth_service.register(req)
+            response = auth_service.register(req)
+            clear_rate_limit(rate_key, window_start)
+            return response
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         except FileExistsError as exc:
@@ -197,8 +290,13 @@ def create_app(db_path: str | None = None) -> FastAPI:
 
     @application.post("/v1/auth/login", response_model=AuthResponse)
     def login(req: LoginRequest) -> AuthResponse:
+        rate_key, window_start = consume_rate_limit(
+            f"login:{req.email.strip().lower()}", auth_login_limit, auth_login_window
+        )
         try:
-            return auth_service.login(req)
+            response = auth_service.login(req)
+            clear_rate_limit(rate_key, window_start)
+            return response
         except PermissionError as exc:
             raise HTTPException(status_code=401, detail=str(exc)) from exc
 
@@ -387,6 +485,7 @@ def create_app(db_path: str | None = None) -> FastAPI:
         booking_id: str, req: OTPVerifyRequest, user: TokenUser = Depends(current_user)
     ) -> PujaBooking:
         try:
+            consume_rate_limit(f"otp:{user.user_id}:{booking_id}", otp_verify_limit, otp_verify_window)
             return guruji_engine.verify_otp_and_start(booking_id, req.otp_code, user.user_id)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -501,6 +600,7 @@ def create_app(db_path: str | None = None) -> FastAPI:
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
+    configure_tracing(application)
     return application
 
 
