@@ -87,7 +87,16 @@ def create_app(db_path: str | None = None) -> FastAPI:
     habit_service = HabitTrackerService(db)
     privacy_service = PrivacyService(db, vault)
 
-    web_index = Path(__file__).resolve().parents[2] / "web" / "index.html"
+    # In Docker, the package is installed into site-packages, so paths
+    # relative to __file__ no longer point at the repository's web directory.
+    # Allow the image to provide an explicit, stable frontend asset location.
+    web_root = Path(
+        os.environ.get(
+            "ASTROAI_WEB_DIR",
+            str(Path(__file__).resolve().parents[2] / "web"),
+        )
+    ).resolve()
+    web_index = web_root / "index.html"
 
     configure_logging()
     application = FastAPI(title="AstroAI Global + Guruji & E-Puja Platform", version="2.0.0")
@@ -239,8 +248,6 @@ def create_app(db_path: str | None = None) -> FastAPI:
         if web_index.exists():
             return HTMLResponse(content=web_index.read_text(encoding="utf-8"))
         return HTMLResponse(content="<h1>AstroAI Global</h1>", status_code=200)
-
-    web_root = web_index.parent
 
     @application.get("/manifest.webmanifest")
     def serve_manifest() -> FileResponse:
