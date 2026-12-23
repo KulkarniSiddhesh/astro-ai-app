@@ -99,7 +99,8 @@ def create_app(db_path: str | None = None) -> FastAPI:
                 "UPDATE ai_usage SET request_count = request_count + 1 WHERE user_id = ? AND usage_date = ? AND request_count < ?",
                 (user_id, usage_date, ai_daily_request_limit),
             )
-        if updated.rowcount != 1:
+            allowed = updated.rowcount == 1
+        if not allowed:
             raise HTTPException(status_code=429, detail="Daily AI question limit reached. Please try again tomorrow.")
 
     def require_current_role(*allowed_roles: UserRole):
