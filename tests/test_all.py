@@ -1,6 +1,10 @@
 import os
 import tempfile
 import unittest
+import hashlib
+import hmac
+import json
+import time
 from fastapi.testclient import TestClient
 
 from astro_ai.security import BirthPII, PIIVault, sanitize_for_llm
@@ -461,3 +465,105 @@ class TestPostgreSQLPersistence(unittest.TestCase):
             conn.execute("DELETE FROM users WHERE user_id = ?", (registered.user.user_id,))
         with db.connection() as conn:
             self.assertIsNone(conn.execute("SELECT user_id FROM users WHERE user_id = ?", (registered.user.user_id,)).fetchone())
+
+
+class TestPaymentWebhookReconciliation(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
+        self._tmp.close()
+        self.client = TestClient(create_app(db_path=self._tmp.name))
+        registered = self.client.post(
+            "/v1/auth/register",
+            json={"email": "webhook-owner@example.com", "full_name": "Webhook Owner", "password": "Password123!"},
+        ).json()
+        self.headers = {"Authorization": f"Bearer {registered['access_token']}"}
+        self.gateway = PaymentGateway(Database(self._tmp.name))
+
+    def tearDown(self) -> None:
+        if os.path.exists(self._tmp.name):
+            os.remove(self._tmp.name)
+
+    def _create_booking_and_order(self, currency: str) -> tuple[dict, dict]:
+        booking = self.client.post(
+            "/v1/guruji/book",
+            headers=self.headers,
+            json={
+                "puja_id": "rudrabhishek",
+                "delivery_mode": "TEMPLE_SANKALP",
+                "currency": currency,
+                "address": "Webhook test",
+            },
+        ).json()
+        order = self.client.post(
+            "/v1/payments/create-order",
+            headers=self.headers,
+            json={"booking_id": booking["booking_id"]},
+        ).json()
+        return booking, order
+
+    def test_stripe_signed_webhook_marks_booking_paid_and_is_idempotent(self) -> None:
+        booking, order = self._create_booking_and_order("USD")
+        payload = {
+            "id": "evt_stripe_paid_001",
+            "type": "payment_intent.succeeded",
+            "data": {
+                "object": {
+                    "id": order["order_id"],
+                    "amount": order["amount_minor"],
+                    "amount_received": order["amount_minor"],
+                    "currency": "usd",
+                    "metadata": {"booking_id": booking["booking_id"]},
+                }
+            },
+        }
+        body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+        timestamp = int(time.time())
+        signed = f"{timestamp}.".encode("ascii") + body
+        signature = hmac.new(self.gateway.stripe_webhook_secret.encode(), signed, hashlib.sha256).hexdigest()
+        headers = {"Stripe-Signature": f"t={timestamp},v1={signature}"}
+
+        first = self.client.post("/v1/payments/webhook/stripe", content=body, headers=headers)
+        second = self.client.post("/v1/payments/webhook/stripe", content=body, headers=headers)
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(first.json()["status"], "paid")
+        self.assertEqual(second.status_code, 200)
+        self.assertEqual(second.json()["status"], "duplicate")
+        with self.gateway._db.connection() as conn:
+            row = conn.execute(
+                "SELECT payment_status FROM bookings WHERE booking_id = ?", (booking["booking_id"],)
+            ).fetchone()
+            self.assertEqual(row["payment_status"], "PAID")
+
+    def test_razorpay_signed_webhook_checks_amount_and_marks_paid(self) -> None:
+        booking, order = self._create_booking_and_order("INR")
+        payload = {
+            "event": "payment.captured",
+            "payload": {
+                "payment": {
+                    "entity": {
+                        "id": "pay_razorpay_paid_001",
+                        "order_id": order["order_id"],
+                        "amount": order["amount_minor"],
+                        "currency": "INR",
+                        "notes": {"booking_id": booking["booking_id"]},
+                    }
+                }
+            },
+        }
+        body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+        signature = hmac.new(self.gateway.razorpay_webhook_secret.encode(), body, hashlib.sha256).hexdigest()
+        response = self.client.post(
+            "/v1/payments/webhook/razorpay",
+            content=body,
+            headers={"X-Razorpay-Signature": signature, "X-Razorpay-Event-Id": "evt_rzp_001"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["status"], "paid")
+
+    def test_invalid_stripe_signature_is_rejected(self) -> None:
+        response = self.client.post(
+            "/v1/payments/webhook/stripe",
+            content=b'{"id":"evt_bad","type":"payment_intent.succeeded","data":{"object":{}}}',
+            headers={"Stripe-Signature": "t=1,v1=invalid"},
+        )
+        self.assertEqual(response.status_code, 400)
