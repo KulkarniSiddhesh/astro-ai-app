@@ -622,7 +622,7 @@
           <div class="flex items-center justify-between pt-3 border-t border-slate-100">
             <div>
               <p class="text-base font-bold text-slate-900">${fmtMoney(p.display_base_minor, p.display_currency)}</p>
-              <p class="text-[11px] text-slate-500">${p.duration_minutes} min • ${p.display_currency === 'INR' ? 'Razorpay' : 'Stripe'}</p>
+              <p class="text-[11px] text-slate-500">${p.duration_minutes} min • Indicative beta price</p>
             </div>
             ${marketplaceBookingEnabled
               ? `<button type="button" data-pid="${escapeHtml(p.puja_id)}" class="open-book-btn px-3.5 py-1.5 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-white text-xs font-semibold">Select →</button>`
