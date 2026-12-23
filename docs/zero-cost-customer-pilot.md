@@ -17,6 +17,7 @@ This setup is a **public early-access pilot**, not a production-grade service wi
 - **Database isolation:** The pilot service receives only the pilot project's connection string. Never point it at the development database.
 - **Location search:** OpenStreetMap-derived Photon geocoding plus the `timezonefinder` package; no paid API key is required. Keep attribution visible, cache lookups and treat the public geocoder as best-effort with no uptime guarantee.
 - **FX reference data:** Frankfurter's free reference-rate API; cache rates and fall back to USD-only display if the feed is unavailable.
+- **AI inference:** The current Render configuration has no LLM provider credentials. The app therefore uses a deterministic chart-based fallback and explicitly labels it; it does not provide live generative-AI readings until a provider with a usable free allowance is configured. Do not add a paid provider under the ₹0 constraint.
 - **Secrets:** Render environment settings only. Never commit or paste secret values into GitHub.
 
 ## Verified free-tier constraints (recheck before provisioning)
