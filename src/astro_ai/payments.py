@@ -24,7 +24,7 @@ class PaymentProvider(str, Enum):
 FX_RATES_FROM_USD: dict[str, float] = {"USD": 1.0}
 _FX_RATES_UPDATED_AT = 0.0
 _FX_RATES_LOCK = threading.Lock()
-_FX_SUPPORTED_CURRENCIES = {"INR", "GBP", "EUR", "CAD", "AUD", "SGD"}
+_PAYMENT_SUPPORTED_CURRENCIES = {"USD", "INR", "GBP", "EUR", "CAD", "AUD", "SGD"}
 
 
 def get_fx_rates() -> dict[str, float]:
@@ -44,10 +44,15 @@ def get_fx_rates() -> dict[str, float]:
             payload = response.json()
             source_rates = payload.get("rates") or {}
             refreshed = {"USD": 1.0}
-            for currency in _FX_SUPPORTED_CURRENCIES:
-                value = source_rates.get(currency)
-                if isinstance(value, (int, float)) and value > 0:
-                    refreshed[currency] = float(value)
+            for currency, value in source_rates.items():
+                if (
+                    isinstance(currency, str)
+                    and len(currency) == 3
+                    and currency.isalpha()
+                    and isinstance(value, (int, float))
+                    and value > 0
+                ):
+                    refreshed[currency.upper()] = float(value)
             if len(refreshed) < 2:
                 raise ValueError("FX provider returned no supported reference rates.")
             FX_RATES_FROM_USD.clear()
@@ -75,8 +80,8 @@ CURRENCY_SYMBOLS: dict[str, str] = {
 def select_provider(currency: str) -> PaymentProvider:
     cur = currency.upper()
     rates = get_fx_rates()
-    if cur not in rates:
-        raise ValueError(f"Unsupported currency: {cur}")
+    if cur not in _PAYMENT_SUPPORTED_CURRENCIES or cur not in rates:
+        raise ValueError(f"Payments are not enabled for currency: {cur}")
     return PaymentProvider.RAZORPAY if cur == "INR" else PaymentProvider.STRIPE
 
 
@@ -112,7 +117,7 @@ class VerifyPaymentRequest(BaseModel):
 
 
 class PaymentGateway:
-    """Global multi-currency payment router: Razorpay (INR) + Stripe (USD/GBP/EUR/CAD/AUD/SGD/AED)."""
+    """Global multi-currency payment router: Razorpay (INR) + Stripe for the explicitly supported currencies."""
 
     def __init__(
         self,
