@@ -302,12 +302,14 @@ class PaymentGateway:
                 return {"status": "duplicate", "provider": provider.value, "event_id": event_id}
 
             if event_type not in {success_event, failure_event}:
-                conn.execute(
-                    """INSERT INTO payment_events
+                inserted = conn.execute(
+                    """INSERT OR IGNORE INTO payment_events
                        (event_pk, provider, provider_event_id, event_type, booking_id, received_at, payload_sha256)
                        VALUES (?, ?, ?, ?, ?, ?, ?)""",
                     (str(uuid4()), provider.value, event_id, event_type, booking_id, now, payload_hash),
                 )
+                if inserted.rowcount == 0:
+                    return {"status": "duplicate", "provider": provider.value, "event_id": event_id}
                 return {"status": "ignored", "provider": provider.value, "event_id": event_id}
 
             if not order_id or not payment_id or amount_minor is None or not currency:
@@ -325,12 +327,14 @@ class PaymentGateway:
             if int(amount_minor) != int(row["total_amount_minor"]) or currency != row["currency"]:
                 raise ValueError("Webhook amount or currency does not match the booking.")
 
-            conn.execute(
-                """INSERT INTO payment_events
+            inserted = conn.execute(
+                """INSERT OR IGNORE INTO payment_events
                    (event_pk, provider, provider_event_id, event_type, booking_id, received_at, payload_sha256)
                    VALUES (?, ?, ?, ?, ?, ?, ?)""",
                 (str(uuid4()), provider.value, event_id, event_type, row["booking_id"], now, payload_hash),
             )
+            if inserted.rowcount == 0:
+                return {"status": "duplicate", "provider": provider.value, "event_id": event_id}
 
             if event_type == success_event:
                 if row["payment_status"] == "PAID" and row["provider_payment_id"] != payment_id:
