@@ -102,10 +102,32 @@ class PaymentGateway:
             "STRIPE_SECRET_KEY": stripe_secret_key or os.environ.get("STRIPE_SECRET_KEY"),
             "STRIPE_WEBHOOK_SECRET": stripe_webhook_secret or os.environ.get("STRIPE_WEBHOOK_SECRET"),
         }
-        if production:
-            missing = [name for name, value in required.items() if not value]
-            if missing:
-                raise RuntimeError("Missing production payment secrets: " + ", ".join(missing))
+        razorpay_live = os.environ.get("RAZORPAY_LIVE_API", "0") == "1"
+        stripe_live = os.environ.get("STRIPE_LIVE_API", "0") == "1"
+
+        # Payment credentials are required only when that provider's live
+        # integration is explicitly enabled. A public beta can run with
+        # payments disabled and must never need fabricated provider secrets.
+        missing = []
+        if production and razorpay_live:
+            missing.extend(
+                name for name in (
+                    "RAZORPAY_KEY_ID",
+                    "RAZORPAY_KEY_SECRET",
+                    "RAZORPAY_WEBHOOK_SECRET",
+                ) if not required[name]
+            )
+        if production and stripe_live:
+            missing.extend(
+                name for name in (
+                    "STRIPE_PUBLISHABLE_KEY",
+                    "STRIPE_SECRET_KEY",
+                    "STRIPE_WEBHOOK_SECRET",
+                ) if not required[name]
+            )
+        if missing:
+            raise RuntimeError("Missing enabled payment provider secrets: " + ", ".join(missing))
+
         test_defaults = not production
         self.razorpay_key_id = required["RAZORPAY_KEY_ID"] or ("rzp_test_placeholder" if test_defaults else "")
         self.razorpay_key_secret = required["RAZORPAY_KEY_SECRET"] or ("test-only-not-a-live-secret" if test_defaults else "")
@@ -223,6 +245,13 @@ class PaymentGateway:
         }
 
     def verify_webhook(self, provider: PaymentProvider, raw_body: bytes, signature: str) -> bool:
+        # Reject webhook traffic for providers that are disabled in production.
+        # This prevents an empty/unconfigured secret from becoming a valid HMAC key.
+        if os.environ.get("ENV", "development").lower() == "production":
+            enabled_flag = "RAZORPAY_LIVE_API" if provider == PaymentProvider.RAZORPAY else "STRIPE_LIVE_API"
+            if os.environ.get(enabled_flag, "0") != "1":
+                return False
+
         if provider == PaymentProvider.RAZORPAY:
             expected = hmac.new(
                 self.razorpay_webhook_secret.encode("utf-8"), raw_body, hashlib.sha256
