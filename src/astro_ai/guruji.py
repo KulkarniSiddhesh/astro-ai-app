@@ -9,6 +9,7 @@ from enum import Enum
 from uuid import uuid4
 
 from pydantic import BaseModel
+from babel.numbers import get_currency_precision
 
 from astro_ai.db import Database
 from astro_ai.payments import convert_usd_to_minor, select_provider
@@ -483,7 +484,7 @@ class GurujiDispatchEngine:
                     display_currency=cur,
                     display_base_minor=convert_usd_to_minor(r["base_price_usd"], cur),
                     display_samagri_minor=convert_usd_to_minor(r["samagri_kit_usd"], cur),
-                    currency_minor_digits=__import__("babel.numbers", fromlist=["get_currency_precision"]).get_currency_precision(cur),
+                    currency_minor_digits=get_currency_precision(cur),
                 )
             )
         return results
