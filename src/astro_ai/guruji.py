@@ -678,7 +678,12 @@ class GurujiDispatchEngine:
 
         with self._db.connection() as conn:
             if guruji_id and req.delivery_mode == DeliveryMode.IN_PERSON:
-                conn.execute("UPDATE gurujis SET available = 0 WHERE guruji_id = ?", (guruji_id,))
+                reserved = conn.execute(
+                    "UPDATE gurujis SET available = 0 WHERE guruji_id = ? AND available = 1 AND kyc_status = 'VERIFIED'",
+                    (guruji_id,),
+                )
+                if reserved.rowcount != 1:
+                    raise LookupError("The selected Guruji was just booked. Please retry to find another available provider.")
             conn.execute(
                 """
                 INSERT INTO bookings (
