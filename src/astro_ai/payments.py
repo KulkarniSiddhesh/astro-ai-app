@@ -3,6 +3,7 @@ import hmac
 import json
 import os
 import time
+import threading
 from datetime import datetime, timezone
 from enum import Enum
 from uuid import uuid4
@@ -22,7 +23,7 @@ class PaymentProvider(str, Enum):
 # silently price a transaction using a baked-in or indefinitely stale rate.
 FX_RATES_FROM_USD: dict[str, float] = {"USD": 1.0}
 _FX_RATES_UPDATED_AT = 0.0
-_FX_RATES_LOCK = __import__("threading").Lock()
+_FX_RATES_LOCK = threading.Lock()
 _FX_SUPPORTED_CURRENCIES = {"INR", "GBP", "EUR", "CAD", "AUD", "SGD"}
 
 
@@ -55,7 +56,8 @@ def get_fx_rates() -> dict[str, float]:
         except (httpx.HTTPError, ValueError, TypeError) as exc:
             if len(FX_RATES_FROM_USD) > 1 and now - _FX_RATES_UPDATED_AT < 259200:
                 return dict(FX_RATES_FROM_USD)
-            raise RuntimeError("Live reference exchange rates are unavailable. Only USD pricing is currently available.") from exc
+            # USD is the base currency and needs no external conversion rate.
+            return {"USD": 1.0}
         return dict(FX_RATES_FROM_USD)
 
 CURRENCY_SYMBOLS: dict[str, str] = {
