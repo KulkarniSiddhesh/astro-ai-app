@@ -440,3 +440,24 @@ class TestProductionPaymentSafety(unittest.TestCase):
         finally:
             if os.path.exists(db_path):
                 os.remove(db_path)
+
+
+@unittest.skipUnless(os.environ.get("DATABASE_URL"), "PostgreSQL integration test requires DATABASE_URL")
+class TestPostgreSQLPersistence(unittest.TestCase):
+    def test_postgres_user_write_read_and_delete(self) -> None:
+        from uuid import uuid4
+        db = Database()
+        email = f"postgres-{uuid4().hex}@example.com"
+        auth = AuthService(db)
+        registered = auth.register(
+            __import__("astro_ai.auth", fromlist=["RegisterRequest"]).RegisterRequest(
+                email=email, full_name="PostgreSQL Test", password="StrongTestPassword123!"
+            )
+        )
+        with db.connection() as conn:
+            row = conn.execute("SELECT email, role FROM users WHERE user_id = ?", (registered.user.user_id,)).fetchone()
+            self.assertEqual(row["email"], email)
+            self.assertEqual(row["role"], "seeker")
+            conn.execute("DELETE FROM users WHERE user_id = ?", (registered.user.user_id,))
+        with db.connection() as conn:
+            self.assertIsNone(conn.execute("SELECT user_id FROM users WHERE user_id = ?", (registered.user.user_id,)).fetchone())
