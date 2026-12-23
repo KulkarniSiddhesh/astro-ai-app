@@ -30,12 +30,12 @@ dev = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "--cov=src/astro_ai --cov-branch --cov-report=term-missing --cov-fail-under=65"
+addopts = "--cov=src/astro_ai --cov-branch --cov-report=term-missing --cov-fail-under=75"
 
 [tool.coverage.run]
 branch = true
 source = ["src/astro_ai"]
 
 [tool.coverage.report]
-fail_under = 65
+fail_under = 75
 show_missing = true
