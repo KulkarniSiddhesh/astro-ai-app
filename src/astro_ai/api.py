@@ -104,7 +104,10 @@ def create_app(db_path: str | None = None) -> FastAPI:
     location_cache_lock = threading.Lock()
     location_last_upstream_request = 0.0
     timezone_finder = TimezoneFinder()
-
+    marketplace_booking_enabled = os.environ.get(
+        "MARKETPLACE_BOOKING_ENABLED",
+        "0" if os.environ.get("ENV", "development").lower() == "production" else "1",
+    ) == "1"
 
     configure_logging()
     application = FastAPI(title="AstroAI Global + Guruji & E-Puja Platform", version="2.0.0")
