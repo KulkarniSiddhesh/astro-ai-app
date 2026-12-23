@@ -536,7 +536,7 @@
       document.getElementById('bm-mode').innerHTML = p.supported_modes
         .map(m => `<option value="${escapeHtml(m)}">${escapeHtml(m.replaceAll('_', ' '))}</option>`).join('');
       document.getElementById('bm-temple').innerHTML = (p.temple_options || [])
-        .map(t => `<option value="${t}">${escapeHtml(t)}</option>`).join('');
+        .map(t => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`).join('');
       document.getElementById('bm-samagri-price').textContent = `Add complete Samagri kit (+${fmtMoney(p.display_samagri_minor, p.display_currency)})`;
       document.getElementById('bm-samagri').checked = false;
       document.getElementById('bm-result').classList.add('hidden');
@@ -643,7 +643,7 @@
           ${booking.meeting_url ? `<p>Live / Proof Link: <span class="font-mono">${escapeHtml(booking.meeting_url)}</span></p>` : ''}
         `;
         resBox.classList.remove('hidden');
-        toast('Booking & payment order ready!');
+        toast('Booking request created. Payment is still pending.');
       } catch (err) {
         toast(err.message);
       }
