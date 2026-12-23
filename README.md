@@ -8,7 +8,7 @@ AstroAI Global is an early-stage AI-assisted astrology and Guruji / e-Puja marke
 - PostgreSQL is the intended deployed system of record, managed through Alembic migrations.
 - SQLite remains supported for local development and isolated unit tests.
 - Birth-profile PII is encrypted with AES-256-GCM; production requires a persistent `PII_MASTER_KEY_B64`.
-- AI requests require authentication, recompute chart facts server-side, use an allowlisted chart context, redact common direct identifiers, apply provider circuit breakers and enforce a configurable daily per-user request limit (20 by default).\n- Stripe PaymentIntent and Razorpay order adapters, provider-specific signed webhook verification, idempotent payment-event storage, owner-scoped payment status and checkout UI are implemented. Live provider accounts, credentials, checkout flows and refund operations have not yet been exercised in a production-like merchant environment. Production direct-confirmation API is disabled; payment state is updated from verified webhooks.
+- AI requests require authentication, recompute chart facts server-side, use an allowlisted chart context, redact common direct identifiers, apply provider circuit breakers and enforce a configurable daily per-user request limit (20 by default).\n- API requests emit JSON logs with correlation IDs, security headers and no-store cache policy for API responses. Optional OpenTelemetry tracing is enabled by setting an OTLP collector endpoint.\n- Stripe PaymentIntent and Razorpay order adapters, provider-specific signed webhook verification, idempotent payment-event storage, owner-scoped payment status and checkout UI are implemented. Live provider accounts, credentials, checkout flows and refund operations have not yet been exercised in a production-like merchant environment. Production direct-confirmation API is disabled; payment state is updated from verified webhooks.
 - The HTML frontend now has a PWA manifest, SVG icon and service worker app-shell cache. API/authenticated traffic is never cached. This is not full offline functionality: external CDN assets and live API workflows still require connectivity.
 
 ## Local development (SQLite)
@@ -59,7 +59,7 @@ See `.env.example` for variable names. Production deployments must provide:
 
 - `DATABASE_URL` pointing to PostgreSQL.
 - `JWT_SECRET_KEY` with a high-entropy secret.
-- `PII_MASTER_KEY_B64` containing a persistent 32-byte key encoded as URL-safe Base64.\n- `AI_DAILY_REQUEST_LIMIT` to set the beta per-user UTC daily request budget.
+- `PII_MASTER_KEY_B64` containing a persistent 32-byte key encoded as URL-safe Base64.\n- `AI_DAILY_REQUEST_LIMIT` to set the beta per-user UTC daily request budget.\n- `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_SERVICE_NAME`, `OTEL_TRACE_SAMPLE_RATIO` and `LOG_LEVEL` for observability.
 - Both Stripe and Razorpay credentials and webhook secrets.
 - `STRIPE_LIVE_API=1` and `RAZORPAY_LIVE_API=1` only after provider accounts, webhook endpoints, checkout flows, reconciliation and refund operations have been fully validated.
 - `ENV=production`.
@@ -88,4 +88,4 @@ The existing suite is a baseline, not evidence of 100% coverage or production se
 4. Validate astrology calculations against licensed/approved ephemeris datasets.
 5. Complete PWA, accessibility, localization, observability, backup/restore and regional compliance work.
 
-See [SQLite-to-PostgreSQL migration runbook](docs/sqlite-to-postgres.md), [AI safety and privacy controls](docs/ai-safety-and-privacy.md), [Astrology engine conventions](docs/astrology-engine.md) and [Phase 0 architecture assessment (PR #2)](https://github.com/KulkarniSiddhesh/astro-ai-app/pull/2) for calculation policy and the baseline production blockers.
+See [observability and operations](docs/observability-operations.md), [authentication and abuse controls](docs/authentication-abuse-controls.md), [SQLite-to-PostgreSQL migration runbook](docs/sqlite-to-postgres.md), [AI safety and privacy controls](docs/ai-safety-and-privacy.md), [Astrology engine conventions](docs/astrology-engine.md) and [Phase 0 architecture assessment (PR #2)](https://github.com/KulkarniSiddhesh/astro-ai-app/pull/2) for calculation policy and the baseline production blockers.
