@@ -445,13 +445,15 @@
       })[ch]);
     }
 
-    function fmtMoney(minor, cur) {
+    function fmtMoney(minor, cur, digits = 2) {
+      const divisor = 10 ** digits;
       try {
         return new Intl.NumberFormat(navigator.language || 'en', {
-          style: 'currency', currency: cur, maximumFractionDigits: 2
-        }).format(minor / 100);
+          style: 'currency', currency: cur,
+          minimumFractionDigits: digits, maximumFractionDigits: digits
+        }).format(minor / divisor);
       } catch {
-        return cur + ' ' + (minor / 100).toFixed(2);
+        return cur + ' ' + (minor / divisor).toFixed(digits);
       }
     }
 
@@ -636,7 +638,7 @@
           </div>
           <div class="flex items-center justify-between pt-3 border-t border-slate-100">
             <div>
-              <p class="text-base font-bold text-slate-900">${fmtMoney(p.display_base_minor, p.display_currency)}</p>
+              <p class="text-base font-bold text-slate-900">${fmtMoney(p.display_base_minor, p.display_currency, p.currency_minor_digits)}</p>
               <p class="text-[11px] text-slate-500">${p.duration_minutes} min • Indicative beta price</p>
             </div>
             ${marketplaceBookingEnabled
