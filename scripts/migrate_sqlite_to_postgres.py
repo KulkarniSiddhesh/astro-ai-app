@@ -104,8 +104,9 @@ def main() -> int:
             if table not in tables:
                 continue
             source_count = source.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0]
-            target.execute(sql.SQL("SELECT COUNT(*) AS row_count FROM {}").format(sql.Identifier(table)))
-            target_count = target.fetchone()["row_count"]
+            target_count = target.execute(
+                sql.SQL("SELECT COUNT(*) AS row_count FROM {}").format(sql.Identifier(table))
+            ).fetchone()["row_count"]
             summaries.append((table, source_count, target_count))
 
         print("Pre-import counts (table, SQLite rows, PostgreSQL rows):")
