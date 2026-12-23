@@ -238,8 +238,8 @@
         <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
           <div class="flex items-center justify-between">
             <div>
-              <h3 class="text-sm font-bold text-slate-900">Cross-Tradition Consensus</h3>
-              <p class="text-[11px] text-slate-500">Where Vedic Sidereal & Western Tropical agree</p>
+              <h3 class="text-sm font-bold text-slate-900">Cross-Tradition Comparison</h3>
+              <p class="text-[11px] text-slate-500">Side-by-side Vedic Sidereal and Western Tropical placements</p>
             </div>
             <span id="consensus-badge" class="text-xs font-bold px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-900">--</span>
           </div>
@@ -263,17 +263,14 @@
             Click <strong>Generate Vedic + Western Insights</strong> above to see your side-by-side breakdown.
           </div>
 
-          <div class="flex items-center justify-between pt-2 border-t border-slate-100">
-            <span class="text-xs text-slate-600">Today's Abhijit Muhurat</span>
-            <a href="/v1/calendar/muhurat.ics" class="text-xs font-semibold text-indigo-900 hover:underline">Add to Calendar (.ics) →</a>
-          </div>
+          <p class="border-t border-slate-100 pt-3 text-[11px] text-slate-500">Personalized Muhurat recommendations and calendar export are temporarily unavailable while the calculation method is validated.</p>
         </div>
 
         <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col h-[420px]">
           <div class="flex items-center justify-between pb-3 border-b border-slate-100">
             <div>
               <h3 class="text-sm font-bold text-slate-900">AI Astrology Companion</h3>
-              <p class="text-[11px] text-slate-500">Direct identifiers redacted where detected • Grounded in server-computed chart facts • 20 questions/day</p>
+              <p class="text-[11px] text-slate-500">Direct identifiers redacted where detected • Grounded in server-computed chart facts • Limited daily beta usage</p>
             </div>
             <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">Non-Fear-Mongering</span>
           </div>
@@ -285,7 +282,7 @@
           </div>
 
           <div class="flex gap-2 pt-3 border-t border-slate-100">
-            <input id="chat-input" aria-label="Ask the astrology companion a question" type="text" placeholder="Ask about career timing, relationships, or a Puja Muhurat..." class="flex-1 rounded-xl border border-slate-300 px-3.5 py-2.5 text-xs sm:text-sm focus:ring-2 focus:ring-indigo-600 focus:outline-none" />
+            <input id="chat-input" aria-label="Ask the astrology companion a question" type="text" placeholder="Ask a reflective question about your chart..." class="flex-1 rounded-xl border border-slate-300 px-3.5 py-2.5 text-xs sm:text-sm focus:ring-2 focus:ring-indigo-600 focus:outline-none" />
             <button id="btn-ask-ai" type="button" class="px-4 py-2.5 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-white text-xs sm:text-sm font-semibold">Ask</button>
           </div>
         </div>
@@ -576,7 +573,7 @@
         ]);
         currentChart = chart;
         currentChartRequest = payload;
-        document.getElementById('consensus-badge').textContent = `${Math.round(consensus.alignment_score * 100)}% Aligned`;
+        document.getElementById('consensus-badge').textContent = `${Math.round(consensus.alignment_score * 100)}% sign matches`;
         document.getElementById('c-rising').textContent = `${consensus.vedic_lagna} / ${consensus.western_lagna}`;
         document.getElementById('c-sun').textContent = `${consensus.vedic_sun} / ${consensus.western_sun}`;
         document.getElementById('c-moon').textContent = `${consensus.vedic_moon} / ${consensus.western_moon}`;
