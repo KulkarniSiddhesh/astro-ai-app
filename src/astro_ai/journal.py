@@ -36,16 +36,16 @@ class PredictionJournal:
             statement=statement,
         )
 
-    def record_outcome(self, prediction_id: str, accurate: bool, notes: str) -> PredictionEntry:
+    def record_outcome(self, prediction_id: str, user_id: str, accurate: bool, notes: str) -> PredictionEntry:
         with self._db.connection() as conn:
             row = conn.execute(
-                "SELECT * FROM predictions WHERE prediction_id = ?", (prediction_id,)
+                "SELECT * FROM predictions WHERE prediction_id = ? AND user_id = ?", (prediction_id, user_id),
             ).fetchone()
             if not row:
                 raise KeyError(f"Prediction {prediction_id} not found")
             conn.execute(
-                "UPDATE predictions SET outcome_accurate = ?, user_notes = ? WHERE prediction_id = ?",
-                (1 if accurate else 0, notes, prediction_id),
+                "UPDATE predictions SET outcome_accurate = ?, user_notes = ? WHERE prediction_id = ? AND user_id = ?",
+                (1 if accurate else 0, notes, prediction_id, user_id),
             )
             return PredictionEntry(
                 prediction_id=row["prediction_id"],

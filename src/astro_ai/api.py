@@ -13,8 +13,7 @@ from astro_ai.auth import (
     RegisterRequest,
     TokenUser,
     UserRole,
-    get_current_user,
-    require_role,
+    create_current_user_dependency,
 )
 from astro_ai.ephemeris import AstrologyChart, ChartRequest, generate_chart
 from astro_ai.ai_orchestrator import AIResponse, GroundedAIOrchestrator
@@ -79,12 +78,19 @@ def create_app(db_path: str | None = None) -> FastAPI:
     vault = PIIVault()
     profile_service = BirthProfileService(db, vault)
     habit_service = HabitTrackerService(db)
-    privacy_service = PrivacyService(db)
+    privacy_service = PrivacyService(db, vault)
 
-    bootstrap_admin = os.environ.get("ADMIN_BOOTSTRAP_EMAIL")
     web_index = Path(__file__).resolve().parents[2] / "web" / "index.html"
 
     application = FastAPI(title="AstroAI Global + Guruji & E-Puja Platform", version="2.0.0")
+    current_user = create_current_user_dependency(db)
+
+    def require_current_role(*allowed_roles: UserRole):
+        def _checker(user: TokenUser = Depends(current_user)) -> TokenUser:
+            if user.role not in allowed_roles:
+                raise HTTPException(status_code=403, detail="Insufficient permissions")
+            return user
+        return _checker
 
     class AskRequest(BaseModel):
         question: str
@@ -140,11 +146,9 @@ def create_app(db_path: str | None = None) -> FastAPI:
     @application.post("/v1/auth/register", response_model=AuthResponse)
     def register(req: RegisterRequest) -> AuthResponse:
         try:
-            res = auth_service.register(req)
-            if bootstrap_admin and res.user.email == bootstrap_admin.strip().lower():
-                promoted = auth_service.promote_to_admin(res.user.email)
-                return auth_service.login(LoginRequest(email=promoted.email, password=req.password))
-            return res
+            # Public registration always creates a seeker. Admin provisioning is an
+            # out-of-band operational action and is never triggered by email matching.
+            return auth_service.register(req)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         except FileExistsError as exc:
@@ -158,20 +162,20 @@ def create_app(db_path: str | None = None) -> FastAPI:
             raise HTTPException(status_code=401, detail=str(exc)) from exc
 
     @application.get("/v1/auth/me", response_model=TokenUser)
-    def me(user: TokenUser = Depends(get_current_user)) -> TokenUser:
+    def me(user: TokenUser = Depends(current_user)) -> TokenUser:
         return user
 
     # --- Encrypted Birth Profiles (AES-256-GCM) ---
     @application.post("/v1/profiles")
     def save_birth_profile(
-        req: SaveProfileRequest, user: TokenUser = Depends(get_current_user)
+        req: SaveProfileRequest, user: TokenUser = Depends(current_user)
     ) -> dict[str, str]:
         pid = profile_service.save_profile(user.user_id, req.label, req.pii, req.tradition)
         return {"profile_id": pid}
 
     @application.get("/v1/profiles/{profile_id}", response_model=BirthPII)
     def get_birth_profile(
-        profile_id: str, user: TokenUser = Depends(get_current_user)
+        profile_id: str, user: TokenUser = Depends(current_user)
     ) -> BirthPII:
         try:
             return profile_service.get_profile(user.user_id, profile_id)
@@ -212,17 +216,17 @@ def create_app(db_path: str | None = None) -> FastAPI:
     # --- Habit & Remedy Tracker (21/40-day) ---
     @application.post("/v1/habits", response_model=HabitItem)
     def create_habit(
-        req: CreateHabitRequest, user: TokenUser = Depends(get_current_user)
+        req: CreateHabitRequest, user: TokenUser = Depends(current_user)
     ) -> HabitItem:
         return habit_service.create_habit(user.user_id, req)
 
     @application.get("/v1/habits", response_model=list[HabitItem])
-    def list_habits(user: TokenUser = Depends(get_current_user)) -> list[HabitItem]:
+    def list_habits(user: TokenUser = Depends(current_user)) -> list[HabitItem]:
         return habit_service.list_habits(user.user_id)
 
     @application.post("/v1/habits/{habit_id}/checkin", response_model=HabitItem)
     def checkin_habit(
-        habit_id: str, user: TokenUser = Depends(get_current_user)
+        habit_id: str, user: TokenUser = Depends(current_user)
     ) -> HabitItem:
         try:
             return habit_service.checkin(habit_id, user.user_id)
@@ -232,21 +236,21 @@ def create_app(db_path: str | None = None) -> FastAPI:
     # --- Prediction Accuracy Journal ---
     @application.post("/v1/journal/predictions", response_model=PredictionEntry)
     def log_prediction(
-        req: LogPredictionRequest, user: TokenUser = Depends(get_current_user)
+        req: LogPredictionRequest, user: TokenUser = Depends(current_user)
     ) -> PredictionEntry:
         return journal.log_prediction(user.user_id, req.category, req.statement)
 
     @application.post("/v1/journal/predictions/{prediction_id}/outcome", response_model=PredictionEntry)
     def record_outcome(
-        prediction_id: str, req: OutcomeRequest, _user: TokenUser = Depends(get_current_user)
+        prediction_id: str, req: OutcomeRequest, user: TokenUser = Depends(current_user)
     ) -> PredictionEntry:
         try:
-            return journal.record_outcome(prediction_id, req.accurate, req.notes)
+            return journal.record_outcome(prediction_id, user.user_id, req.accurate, req.notes)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     @application.get("/v1/journal/accuracy")
-    def get_accuracy(user: TokenUser = Depends(get_current_user)) -> dict[str, float]:
+    def get_accuracy(user: TokenUser = Depends(current_user)) -> dict[str, float]:
         return {"accuracy_percent": journal.get_accuracy_rate(user.user_id)}
 
     # --- Global Puja Catalog & Guruji Onboarding / KYC / Dispatch ---
@@ -263,7 +267,7 @@ def create_app(db_path: str | None = None) -> FastAPI:
 
     @application.post("/v1/guruji/register", response_model=GurujiProfile)
     def register_guruji(
-        req: GurujiRegisterRequest, user: TokenUser = Depends(get_current_user)
+        req: GurujiRegisterRequest, user: TokenUser = Depends(current_user)
     ) -> GurujiProfile:
         try:
             return guruji_engine.register_guruji(user.user_id, req)
@@ -273,7 +277,7 @@ def create_app(db_path: str | None = None) -> FastAPI:
     @application.get("/v1/admin/gurujis", response_model=list[GurujiProfile])
     def admin_list_gurujis(
         kyc_status: KYCStatus | None = Query(default=None),
-        _admin: TokenUser = Depends(require_role(UserRole.ADMIN)),
+        _admin: TokenUser = Depends(require_current_role(UserRole.ADMIN)),
     ) -> list[GurujiProfile]:
         return guruji_engine.list_gurujis(kyc_status)
 
@@ -281,7 +285,7 @@ def create_app(db_path: str | None = None) -> FastAPI:
     def review_guruji_kyc(
         guruji_id: str,
         req: KYCReviewRequest,
-        admin: TokenUser = Depends(require_role(UserRole.ADMIN)),
+        admin: TokenUser = Depends(require_current_role(UserRole.ADMIN)),
     ) -> GurujiProfile:
         try:
             return guruji_engine.review_kyc(guruji_id, req.status, admin.user_id)
@@ -290,7 +294,7 @@ def create_app(db_path: str | None = None) -> FastAPI:
 
     @application.post("/v1/guruji/availability", response_model=GurujiProfile)
     def toggle_availability(
-        req: AvailabilityRequest, user: TokenUser = Depends(get_current_user)
+        req: AvailabilityRequest, user: TokenUser = Depends(current_user)
     ) -> GurujiProfile:
         try:
             return guruji_engine.set_availability(user.user_id, req.available)
@@ -308,7 +312,7 @@ def create_app(db_path: str | None = None) -> FastAPI:
 
     @application.post("/v1/guruji/book", response_model=PujaBooking)
     def book_guruji(
-        req: PujaBookingRequest, user: TokenUser = Depends(get_current_user)
+        req: PujaBookingRequest, user: TokenUser = Depends(current_user)
     ) -> PujaBooking:
         try:
             return guruji_engine.create_booking(user.user_id, req)
@@ -321,28 +325,34 @@ def create_app(db_path: str | None = None) -> FastAPI:
 
     @application.post("/v1/guruji/bookings/{booking_id}/status", response_model=PujaBooking)
     def update_guruji_booking_status(
-        booking_id: str, req: StatusUpdateRequest, _user: TokenUser = Depends(get_current_user)
+        booking_id: str, req: StatusUpdateRequest, user: TokenUser = Depends(current_user)
     ) -> PujaBooking:
         try:
-            return guruji_engine.update_status(booking_id, req.status)
+            return guruji_engine.update_status(booking_id, req.status, user.user_id, user.role.value)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     @application.post("/v1/guruji/bookings/{booking_id}/verify-otp", response_model=PujaBooking)
     def verify_guruji_otp(
-        booking_id: str, req: OTPVerifyRequest, _user: TokenUser = Depends(get_current_user)
+        booking_id: str, req: OTPVerifyRequest, user: TokenUser = Depends(current_user)
     ) -> PujaBooking:
         try:
-            return guruji_engine.verify_otp_and_start(booking_id, req.otp_code)
+            return guruji_engine.verify_otp_and_start(booking_id, req.otp_code, user.user_id)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
 
     # --- Global Multi-Currency Payments (Stripe + Razorpay) ---
     @application.post("/v1/payments/create-order", response_model=PaymentOrderResponse)
     def create_payment_order(
-        req: CreateOrderRequest, user: TokenUser = Depends(get_current_user)
+        req: CreateOrderRequest, user: TokenUser = Depends(current_user)
     ) -> PaymentOrderResponse:
         try:
             return payment_gateway.create_order(req.booking_id, user.user_id)
@@ -350,17 +360,23 @@ def create_app(db_path: str | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
 
     @application.post("/v1/payments/verify")
     def verify_payment(
-        req: VerifyPaymentRequest, _user: TokenUser = Depends(get_current_user)
+        req: VerifyPaymentRequest, user: TokenUser = Depends(current_user)
     ) -> dict[str, str]:
         try:
-            return payment_gateway.verify_payment(req)
+            return payment_gateway.verify_payment(req, user.user_id)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
 
     @application.post("/v1/payments/webhook/{provider}")
     async def payment_webhook(
@@ -375,11 +391,11 @@ def create_app(db_path: str | None = None) -> FastAPI:
 
     # --- GDPR / DPDP Privacy Compliance ---
     @application.get("/v1/privacy/export")
-    def export_data(user: TokenUser = Depends(get_current_user)) -> dict:
+    def export_data(user: TokenUser = Depends(current_user)) -> dict:
         return privacy_service.export_user_data(user.user_id)
 
     @application.delete("/v1/privacy/account")
-    def delete_account(user: TokenUser = Depends(get_current_user)) -> dict[str, str]:
+    def delete_account(user: TokenUser = Depends(current_user)) -> dict[str, str]:
         privacy_service.delete_user_account(user.user_id)
         return {"status": "deleted"}
 
@@ -400,7 +416,7 @@ def create_app(db_path: str | None = None) -> FastAPI:
 
     @application.post("/v1/novel/proof-of-ritual", response_model=ProofOfRitualCertificate)
     def proof_of_ritual(
-        req: ProofOfRitualRequest, _user: TokenUser = Depends(get_current_user)
+        req: ProofOfRitualRequest, _user: TokenUser = Depends(current_user)
     ) -> ProofOfRitualCertificate:
         return generate_proof_of_ritual(req)
 

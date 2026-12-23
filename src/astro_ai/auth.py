@@ -66,16 +66,38 @@ _SECRET_KEY = _load_jwt_secret()
 _security_scheme = HTTPBearer(auto_error=False)
 
 
+PASSWORD_HASH_ITERATIONS = 600_000
+LEGACY_PASSWORD_HASH_ITERATIONS = 100_000
+
+
 def hash_password(password: str) -> str:
     salt = secrets.token_hex(16)
-    dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 100_000)
-    return f"{salt}${dk.hex()}"
+    dk = hashlib.pbkdf2_hmac(
+        "sha256", password.encode("utf-8"), salt.encode("utf-8"), PASSWORD_HASH_ITERATIONS
+    )
+    return f"{salt}${PASSWORD_HASH_ITERATIONS}${dk.hex()}"
 
 
 def verify_password(password: str, stored_hash: str) -> bool:
-    salt, expected_hex = stored_hash.split("$", 1)
-    dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 100_000)
-    return hmac.compare_digest(dk.hex(), expected_hex)
+    try:
+        parts = stored_hash.split("$")
+        if len(parts) == 3:
+            salt, iterations_text, expected_hex = parts
+            iterations = int(iterations_text)
+            if iterations < LEGACY_PASSWORD_HASH_ITERATIONS or iterations > 2_000_000:
+                return False
+        elif len(parts) == 2:
+            # Verify existing records and transparently upgrade on the next password change.
+            salt, expected_hex = parts
+            iterations = LEGACY_PASSWORD_HASH_ITERATIONS
+        else:
+            return False
+        dk = hashlib.pbkdf2_hmac(
+            "sha256", password.encode("utf-8"), salt.encode("utf-8"), iterations
+        )
+        return hmac.compare_digest(dk.hex(), expected_hex)
+    except (ValueError, TypeError):
+        return False
 
 
 def _b64url_encode(data: bytes) -> str:
@@ -239,3 +261,37 @@ def require_role(*allowed_roles: UserRole):
         return user
 
     return _checker
+
+
+def create_current_user_dependency(db: Database):
+    """Resolve identity and authorization claims from the current database record.
+
+    This invalidates access immediately after account deletion and prevents stale
+    JWT role claims from retaining privileges after a role change.
+    """
+    def _current_user(
+        creds: HTTPAuthorizationCredentials | None = Depends(_security_scheme),
+    ) -> TokenUser:
+        if not creds:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required")
+        try:
+            token_user = decode_access_token(creds.credentials)
+        except (ValueError, KeyError, TypeError) as exc:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token") from exc
+        with db.connection() as conn:
+            row = conn.execute(
+                "SELECT user_id, email, full_name, role, preferred_currency, preferred_timezone, preferred_language FROM users WHERE user_id = ?",
+                (token_user.user_id,),
+            ).fetchone()
+        if not row:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Account is no longer active")
+        return TokenUser(
+            user_id=row["user_id"],
+            email=row["email"],
+            full_name=row["full_name"],
+            role=UserRole(row["role"]),
+            preferred_currency=row["preferred_currency"],
+            preferred_timezone=row["preferred_timezone"],
+            preferred_language=row["preferred_language"],
+        )
+    return _current_user
