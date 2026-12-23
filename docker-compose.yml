@@ -8,16 +8,13 @@ services:
     env_file:
       - .env
     environment:
-      DATABASE_URL: postgresql://astro:astro_dev_pass@postgres:5432/astro_ai
+      DATABASE_URL: postgresql://astro:${POSTGRES_PASSWORD:-astro_dev_pass}@postgres:5432/astro_ai
       REDIS_URL: redis://redis:6379/0
-      ASTRO_DB_PATH: /app/data/astro_ai.db
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_started
-    volumes:
-      - api_data:/app/data
 
   postgres:
     image: postgres:16-alpine
@@ -47,6 +44,5 @@ services:
       - redis_data:/data
 
 volumes:
-  api_data:
   pg_data:
   redis_data:
