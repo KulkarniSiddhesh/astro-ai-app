@@ -407,7 +407,6 @@
   <script>
     const selectedLocations = Object.create(null);
     const locationTimers = Object.create(null);
-    const SYMBOLS = { USD: '$', INR: '₹', GBP: '£', EUR: '€', CAD: 'C$', AUD: 'A$', SGD: 'S$', AED: 'AED ' };
 
     let token = null;
     let currentChart = null;
@@ -441,7 +440,31 @@
     }
 
     function fmtMoney(minor, cur) {
-      return (SYMBOLS[cur] || cur + ' ') + (minor / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      try {
+        return new Intl.NumberFormat(navigator.language || 'en', {
+          style: 'currency', currency: cur, maximumFractionDigits: 2
+        }).format(minor / 100);
+      } catch {
+        return cur + ' ' + (minor / 100).toFixed(2);
+      }
+    }
+
+    async function loadCurrencies() {
+      try {
+        const rates = await apiFetch('/v1/config/currencies');
+        const select = document.getElementById('global-currency');
+        const current = select.value;
+        select.replaceChildren();
+        Object.keys(rates).sort((a, b) => a === 'USD' ? -1 : b === 'USD' ? 1 : a.localeCompare(b)).forEach(code => {
+          const option = document.createElement('option');
+          option.value = code;
+          option.textContent = code;
+          select.appendChild(option);
+        });
+        select.value = rates[current] ? current : 'USD';
+      } catch (err) {
+        toast('Currency rates are unavailable. USD remains available until rates refresh.');
+      }
     }
 
     function setupLocationSearch(inputId) {
@@ -930,7 +953,7 @@
     });
 
     initializeLocationSearch();
-    loadCatalog();
+    loadCurrencies().then(loadCatalog);
   
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
       window.addEventListener('load', () => {
