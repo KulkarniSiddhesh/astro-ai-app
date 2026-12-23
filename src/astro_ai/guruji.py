@@ -62,6 +62,7 @@ class PujaPackage(BaseModel):
     display_currency: str = "USD"
     display_base_minor: int = 0
     display_samagri_minor: int = 0
+    currency_minor_digits: int = 2
 
 
 SEED_PUJAS: list[dict] = [
@@ -482,6 +483,7 @@ class GurujiDispatchEngine:
                     display_currency=cur,
                     display_base_minor=convert_usd_to_minor(r["base_price_usd"], cur),
                     display_samagri_minor=convert_usd_to_minor(r["samagri_kit_usd"], cur),
+                    currency_minor_digits=__import__("babel.numbers", fromlist=["get_currency_precision"]).get_currency_precision(cur),
                 )
             )
         return results
