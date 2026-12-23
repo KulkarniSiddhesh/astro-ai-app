@@ -544,7 +544,7 @@ class TestPostgreSQLPersistence(unittest.TestCase):
         auth = AuthService(db)
         registered = auth.register(
             __import__("astro_ai.auth", fromlist=["RegisterRequest"]).RegisterRequest(
-                email=email, full_name="PostgreSQL Test", password="StrongTestPassword123!"
+                email=email, full_name="PostgreSQL Test", password="StrongTestPassword123!", preferred_timezone="Asia/Kolkata"
             )
         )
         with db.connection() as conn:
