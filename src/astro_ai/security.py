@@ -47,36 +47,76 @@ class PIIVault:
 
 
 def sanitize_for_llm(chart_json: dict) -> dict:
-    """Allowlist only chart facts needed by the model; never forward arbitrary client fields."""
-    scalar_fields = {
-        "tradition", "ayanamsha", "house_system", "lagna_sign", "navamsa_sign",
-        "sun_sign", "moon_sign", "moon_nakshatra", "birth_mahadasha_lord",
-        "active_mahadasha", "dasha_year_basis", "mangal_dosha",
-        "calculation_engine", "calculation_disclaimer",
+    """Allowlist and validate only chart facts needed by the model."""
+    signs = {
+        "Aries", "Taurus", "Gemini", "Cancer", "Leo", "Virgo",
+        "Libra", "Scorpio", "Sagittarius", "Capricorn", "Aquarius", "Pisces",
     }
-    safe = {key: chart_json[key] for key in scalar_fields if key in chart_json}
-    planet_fields = {
-        "planet", "sign", "degree_in_sign", "longitude", "house",
-        "retrograde", "longitude_speed",
+    nakshatras = {
+        "Ashwini", "Bharani", "Krittika", "Rohini", "Mrigashira", "Ardra",
+        "Punarvasu", "Pushya", "Ashlesha", "Magha", "Purva Phalguni", "Uttara Phalguni",
+        "Hasta", "Chitra", "Swati", "Vishakha", "Anuradha", "Jyeshtha", "Mula",
+        "Purva Ashadha", "Uttara Ashadha", "Shravana", "Dhanishta", "Shatabhisha",
+        "Purva Bhadrapada", "Uttara Bhadrapada", "Revati",
     }
+    dasha_lords = {"Ketu", "Venus", "Sun", "Moon", "Mars", "Rahu", "Jupiter", "Saturn", "Mercury"}
+    safe: dict = {}
+    if chart_json.get("tradition") in {"vedic", "western"}:
+        safe["tradition"] = chart_json["tradition"]
+    if chart_json.get("house_system") in {"Whole Sign", "Placidus", "Equal"}:
+        safe["house_system"] = chart_json["house_system"]
+    if isinstance(chart_json.get("ayanamsha"), str) and (
+        chart_json["ayanamsha"].startswith("Lahiri (") or chart_json["ayanamsha"] == "Tropical (0.0°)"
+    ):
+        safe["ayanamsha"] = chart_json["ayanamsha"][:40]
+    for key in ("lagna_sign", "navamsa_sign", "sun_sign", "moon_sign"):
+        if chart_json.get(key) in signs:
+            safe[key] = chart_json[key]
+    if chart_json.get("moon_nakshatra") in nakshatras:
+        safe["moon_nakshatra"] = chart_json["moon_nakshatra"]
+    for key in ("birth_mahadasha_lord", "active_mahadasha"):
+        if chart_json.get(key) in dasha_lords:
+            safe[key] = chart_json[key]
+    if isinstance(chart_json.get("mangal_dosha"), bool):
+        safe["mangal_dosha"] = chart_json["mangal_dosha"]
+
+    planet_fields = {}
+    allowed_planets = {"Sun", "Moon", "Mercury", "Venus", "Mars", "Jupiter", "Saturn", "Rahu", "Ketu"}
     planets = chart_json.get("planets")
     if isinstance(planets, list):
-        safe["planets"] = [
-            {key: item[key] for key in planet_fields if key in item}
-            for item in planets
-            if isinstance(item, dict)
-        ][:12]
+        for item in planets[:9]:
+            if not isinstance(item, dict) or item.get("planet") not in allowed_planets:
+                continue
+            name = item["planet"]
+            if item.get("sign") not in signs:
+                continue
+            try:
+                degree = float(item.get("degree_in_sign"))
+                longitude = float(item.get("longitude"))
+                house = int(item.get("house"))
+            except (TypeError, ValueError):
+                continue
+            if not (0 <= degree < 30 and 0 <= longitude < 360 and 1 <= house <= 12):
+                continue
+            planet_fields[name] = {
+                "planet": name,
+                "sign": item["sign"],
+                "degree_in_sign": round(degree, 4),
+                "longitude": round(longitude, 6),
+                "house": house,
+                "retrograde": bool(item.get("retrograde", False)),
+            }
+    if planet_fields:
+        safe["planets"] = list(planet_fields.values())
+
     houses = chart_json.get("houses")
     if isinstance(houses, dict):
-        safe["houses"] = {str(key): str(value) for key, value in list(houses.items())[:12]}
-    panchang = chart_json.get("daily_panchang")
-    if isinstance(panchang, dict):
-        panchang_fields = {"tithi", "paksha", "nakshatra", "yoga", "karana", "vara"}
-        safe["daily_panchang"] = {
-            key: str(panchang[key])[:80] for key in panchang_fields if key in panchang
+        safe["houses"] = {
+            str(key): value
+            for key, value in list(houses.items())[:12]
+            if str(key).isdigit() and 1 <= int(key) <= 12 and value in signs
         }
     return safe
-
 
 def sanitize_user_question(question: str, max_length: int = 2000) -> str:
     """Bound user input and redact common direct identifiers before external LLM calls."""
