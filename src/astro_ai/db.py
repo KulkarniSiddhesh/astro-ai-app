@@ -176,7 +176,10 @@ class Database:
                     payment_provider TEXT NOT NULL,
                     scheduled_at_utc TEXT NOT NULL,
                     status TEXT NOT NULL,
-                    otp_code TEXT NOT NULL,
+                    otp_code TEXT NOT NULL DEFAULT '',
+                    otp_hash TEXT,
+                    otp_expires_at TEXT,
+                    otp_verified_at TEXT,
                     payment_status TEXT NOT NULL DEFAULT 'PENDING',
                     provider_order_id TEXT,
                     provider_payment_id TEXT,
@@ -245,3 +248,10 @@ class Database:
                 );
                 """
             )
+            # SQLite databases created by earlier app versions need additive OTP columns.
+            booking_columns = {
+                row["name"] for row in conn.execute("PRAGMA table_info(bookings)").fetchall()
+            }
+            for column in ("otp_hash", "otp_expires_at", "otp_verified_at"):
+                if column not in booking_columns:
+                    conn.execute(f"ALTER TABLE bookings ADD COLUMN {column} TEXT")
