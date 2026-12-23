@@ -249,6 +249,8 @@ class TestGlobalPlatformEndToEnd(unittest.TestCase):
         export = self.client.get("/v1/privacy/export", headers=seeker_hdr).json()
         self.assertEqual(len(export["bookings"]), 2)
         self.assertEqual(len(export["habits"]), 1)
+        self.assertEqual(len(export["birth_profiles"]), 1)
+        self.assertEqual(export["birth_profiles"][0]["birth_data"]["full_name"], "Alex Rivera")
         self.assertEqual(self.client.delete("/v1/privacy/account", headers=seeker_hdr).json()["status"], "deleted")
 
 
