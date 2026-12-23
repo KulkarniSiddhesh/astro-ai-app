@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#312e81" />
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
-  <title>AstroAI Global — Clarity, Vedic & Western Insights, & Verified Pujas</title>
+  <title>AstroAI Global — Vedic and Western Astrology Insights</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://js.stripe.com/v3/"></script>
   <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
@@ -189,7 +189,7 @@
             </span>
             <h1 class="text-2xl sm:text-3xl font-bold tracking-tight">Calm, Verifiable Cosmic Clarity — Anywhere in the World.</h1>
             <p class="text-sm text-indigo-100 max-w-xl">
-              Compare your <strong>Vedic (Sidereal)</strong> and <strong>Western (Tropical)</strong> charts side by side, ask our zero-PII AI guide, or book a verified Guruji for an in-person Puja, Live Video E-Puja, or Temple Sankalp.
+              Compare your <strong>Vedic (Sidereal)</strong> and <strong>Western (Tropical)</strong> charts side by side, ask our privacy-conscious AI guide, or explore Puja and Guruji partner options. Marketplace bookings are not yet enabled in the public beta.
             </p>
             <div class="flex flex-wrap gap-2 pt-1">
               <button data-quick-ask="What is my strongest focus area this week based on my chart?" type="button" class="quick-chip text-xs bg-white/10 hover:bg-white/20 border border-white/15 px-3 py-1.5 rounded-full transition">✨ Weekly focus</button>
@@ -342,6 +342,12 @@
         <p class="text-xs text-slate-500">Calm daily practices linked to your active planetary cycle.</p>
         <div class="flex gap-2">
           <input id="habit-title" aria-label="New habit title" type="text" placeholder="E.g., 10-min morning breathwork" class="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          <select id="habit-planet" aria-label="Habit focus" class="rounded-xl border border-slate-300 px-3 py-2 text-sm">
+            <option value="General">General focus</option>
+            <option value="Sun">Sun</option><option value="Moon">Moon</option><option value="Mars">Mars</option>
+            <option value="Mercury">Mercury</option><option value="Jupiter">Jupiter</option><option value="Venus">Venus</option>
+            <option value="Saturn">Saturn</option><option value="Rahu">Rahu</option><option value="Ketu">Ketu</option>
+          </select>
           <select id="habit-days" aria-label="Habit duration" class="rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white">
             <option value="21">21d</option>
             <option value="40">40d</option>
@@ -390,7 +396,7 @@
           <input id="g-phone" aria-label="Guruji phone number with country code" type="text" placeholder="Phone (with country code)" class="rounded-xl border border-slate-300 px-3 py-2 text-sm" />
           <div class="relative"><input id="g-city" aria-label="Guruji city" type="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="g-city-results" autocomplete="off" placeholder="Search city worldwide" class="rounded-xl border border-slate-300 px-3 py-2 text-sm" /><div id="g-city-results" role="listbox" class="hidden absolute z-40 mt-1 max-h-56 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-lg"></div></div>
           <input id="g-cert" aria-label="Vedic certification or Pathshala ID" type="text" placeholder="Vedic Certification / Pathshala ID" class="rounded-xl border border-slate-300 px-3 py-2 text-sm" />
-          <input id="g-langs" aria-label="Languages spoken" type="text" value="English, Hindi, Sanskrit" placeholder="Languages (comma separated)" class="sm:col-span-2 rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          <input id="g-langs" aria-label="Languages spoken" type="text" placeholder="Languages you speak (comma separated)" class="sm:col-span-2 rounded-xl border border-slate-300 px-3 py-2 text-sm" />
         </div>
         <label class="flex items-center gap-2 text-xs font-medium text-slate-700">
           <input id="g-video" type="checkbox" checked class="w-4 h-4 accent-indigo-900" />
@@ -893,7 +899,7 @@
           method: 'POST',
           body: JSON.stringify({
             title: document.getElementById('habit-title').value || 'Morning mindfulness',
-            planet_focus: 'Jupiter',
+            planet_focus: document.getElementById('habit-planet').value,
             target_days: parseInt(document.getElementById('habit-days').value, 10)
           })
         });
