@@ -1,17 +1,78 @@
-# AstroAI Enterprise MVP (Increment 1)
+# AstroAI Global
 
-100% AI-first Vedic astrology microservice scaffolded with enterprise security, deterministic chart math, multi-LLM circuit breakers, and a hard 100% code coverage CI/CD gate.
+AstroAI Global is an early-stage AI-assisted astrology and Guruji / e-Puja marketplace application. The repository is an MVP foundation and is **not approved for production launch** until the open security, payments, astrology-accuracy, privacy, accessibility and operations gates are closed.
 
-## Modules
-- `src/astro_ai/security.py`: AES-256-GCM envelope encryption for birth PII (`PIIVault`) and zero-PII LLM payload sanitizer (`sanitize_for_llm`).
-- `src/astro_ai/ephemeris.py`: Deterministic Vedic chart engine (D1 Lagna, D9 Navamsa, Nakshatra, Mahadasha, Mangal Dosha, Daily Panchang).
-- `src/astro_ai/ai_orchestrator.py`: Grounded AI service with primary -> fallback -> deterministic safe fallback circuit breaker.
-- `src/astro_ai/journal.py`: Prediction Accuracy Journal & confidence calibration tracker.
-- `src/astro_ai/api.py`: FastAPI REST endpoints (`/healthz`, `/v1/charts/generate`, `/v1/ai/ask`, `/v1/journal/predictions`).
+## Architecture
 
-## Running Tests & 100% Coverage Gate
+- FastAPI REST API in `src/astro_ai/api.py`.
+- PostgreSQL is the intended deployed system of record, managed through Alembic migrations.
+- SQLite remains supported for local development and isolated unit tests.
+- Birth-profile PII is encrypted with AES-256-GCM; production requires a persistent `PII_MASTER_KEY_B64`.
+- Payment integrations are currently scaffolding. Production order creation requires real provider credentials and live-mode flags; direct payment confirmation intentionally fails closed until provider-specific webhook reconciliation is implemented.
+- The HTML frontend is a prototype, not yet a complete installable PWA.
+
+## Local development (SQLite)
+
+Python 3.11+ is required.
+
 ```bash
-PYTHONPATH=src python3 -m unittest discover -s tests -v
-# In CI/CD with pytest-cov:
-PYTHONPATH=src pytest --cov=src/astro_ai --cov-branch --cov-fail-under=100
+python -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+PYTHONPATH=src uvicorn astro_ai.api:app --reload --port 8080
 ```
+
+Without `DATABASE_URL`, the application uses a local SQLite database. Do not use this mode for production.
+
+## PostgreSQL with Docker Compose
+
+1. Copy `.env.example` to `.env`.
+2. Set a unique development database password.
+3. Start the stack:
+
+```bash
+docker compose up --build
+```
+
+The API container runs `alembic upgrade head` before starting Uvicorn. The PostgreSQL schema is versioned under `migrations/versions`.
+
+For a manually managed PostgreSQL environment:
+
+```bash
+export DATABASE_URL='postgresql://astro:your-password@localhost:5432/astro_ai'
+alembic upgrade head
+PYTHONPATH=src uvicorn astro_ai.api:app --host 0.0.0.0 --port 8080
+```
+
+## Environment configuration
+
+See `.env.example` for variable names. Production deployments must provide:
+
+- `DATABASE_URL` pointing to PostgreSQL.
+- `JWT_SECRET_KEY` with a high-entropy secret.
+- `PII_MASTER_KEY_B64` containing a persistent 32-byte key encoded as URL-safe Base64.
+- Both Stripe and Razorpay credentials and webhook secrets.
+- `STRIPE_LIVE_API=1` and `RAZORPAY_LIVE_API=1` only after provider accounts and checkout flows have been fully validated.
+- `ENV=production`.
+
+Do not commit real credentials or production PII.
+
+## Tests and CI
+
+```bash
+PYTHONPATH=src python -m unittest discover -s tests -v
+```
+
+GitHub Actions installs dependencies, applies migrations against PostgreSQL, compiles the Python source and runs the test suite. PostgreSQL integration tests are skipped when `DATABASE_URL` is not provided.
+
+The existing suite is a baseline, not evidence of 100% coverage or production security. The pytest coverage threshold in `pyproject.toml` is not currently the CI acceptance gate.
+
+## Current delivery gates
+
+1. Complete security and authorization remediation.
+2. Prove PostgreSQL migrations and runtime behaviour, then define a safe SQLite-to-PostgreSQL data migration for any existing data.
+3. Implement provider-specific checkout, signed webhook reconciliation, refunds and payment-state idempotency.
+4. Validate astrology calculations against licensed/approved ephemeris datasets.
+5. Complete PWA, accessibility, localization, observability, backup/restore and regional compliance work.
+
+See [Phase 0 architecture assessment](docs/phase-0-assessment.md) for the baseline review and outstanding production blockers.
