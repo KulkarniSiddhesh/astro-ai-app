@@ -66,6 +66,10 @@ class TestSecurityAndEphemeris(unittest.TestCase):
         self.assertEqual(western.ayanamsha, "Tropical (0.0°)")
         self.assertEqual(len(vedic.planets), 9)
         self.assertEqual(len(western.houses), 12)
+        self.assertEqual(vedic.house_system, "Whole Sign")
+        self.assertEqual(western.house_system, "Placidus")
+        self.assertIn("XALEN", vedic.calculation_disclaimer)
+        self.assertIn("calculated_at", vedic.daily_panchang)
         with self.assertRaises(ValueError):
             generate_chart(
                 ChartRequest(birth_date="1994-06-15", birth_time="09:15", latitude=0, longitude=0, timezone="Invalid/Zone")
@@ -578,9 +582,9 @@ class TestXalenEphemerisGoldenVectors(unittest.TestCase):
         jd = xalen.julian_day(2000, 1, 1, 12.0)
         sun = xalen.planet_longitude(jd, 0)
         moon = xalen.planet_longitude(jd, 1)
-        # Published XALEN 0.7.0 J2000 cross-check values; tolerance is 0.002 degrees.
-        self.assertAlmostEqual(sun, 280.3690, delta=0.002)
-        self.assertAlmostEqual(moon, 223.3235, delta=0.002)
+        # JPL Horizons DE440 J2000 spot-check values published in XALEN's accuracy report.
+        self.assertAlmostEqual(sun, 280.3689, delta=0.002)
+        self.assertAlmostEqual(moon, 223.3238, delta=0.002)
 
     def test_daylight_saving_ambiguous_and_nonexistent_birth_times(self) -> None:
         with self.assertRaisesRegex(ValueError, "ambiguous"):
