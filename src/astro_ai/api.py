@@ -102,6 +102,7 @@ def create_app(db_path: str | None = None) -> FastAPI:
     web_index = web_root / "index.html"
     location_cache: dict[str, tuple[float, list[dict]]] = {}
     location_cache_lock = threading.Lock()
+    location_last_upstream_request = 0.0
     timezone_finder = TimezoneFinder()
 
 
@@ -296,12 +297,17 @@ def create_app(db_path: str | None = None) -> FastAPI:
         query = " ".join(q.split())
         if len(query) < 2:
             return []
+        client_ip = request.client.host if request.client else "unknown"
+        consume_rate_limit(f"location:{client_ip}", 30, 60)
         cache_key = query.casefold()
         now = time.monotonic()
         with location_cache_lock:
             cached = location_cache.get(cache_key)
             if cached and now - cached[0] < 21600:
                 return cached[1]
+            if now - location_last_upstream_request < 1.0:
+                raise HTTPException(status_code=429, detail="Please wait a moment before searching again.")
+            location_last_upstream_request = now
 
         try:
             response = httpx.get(
