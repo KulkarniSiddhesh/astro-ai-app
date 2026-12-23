@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 from uuid import uuid4
+import hashlib
 
 from pydantic import BaseModel
 
@@ -209,7 +210,7 @@ class BirthProfileService:
 
 
 class PrivacyService:
-    """GDPR / India DPDP Act 2023 one-click export and account erasure."""
+    """Data export and erasure with minimal, non-identifying financial/audit retention."""
 
     def __init__(self, db: Database, vault: PIIVault) -> None:
         self._db = db
@@ -223,7 +224,7 @@ class PrivacyService:
             ).fetchone()
             if not user:
                 raise KeyError("User not found")
-            bookings = [dict(r) for r in conn.execute(
+            bookings = [dict(row) for row in conn.execute(
                 """SELECT booking_id, user_id, puja_id, puja_name, delivery_mode, guruji_id,
                           guruji_name, temple_location, meeting_url, distance_km, eta_minutes,
                           address, include_samagri, currency, total_amount_minor, payment_provider,
@@ -231,13 +232,35 @@ class PrivacyService:
                           provider_payment_id, created_at FROM bookings WHERE user_id = ?""",
                 (user_id,),
             ).fetchall()]
-            predictions = [dict(r) for r in conn.execute("SELECT * FROM predictions WHERE user_id = ?", (user_id,)).fetchall()]
-            habits = [dict(r) for r in conn.execute("SELECT * FROM habits WHERE user_id = ?", (user_id,)).fetchall()]
+            booking_ids = [row["booking_id"] for row in bookings]
+            predictions = [dict(row) for row in conn.execute(
+                "SELECT * FROM predictions WHERE user_id = ?", (user_id,)
+            ).fetchall()]
+            habits = [dict(row) for row in conn.execute(
+                "SELECT * FROM habits WHERE user_id = ?", (user_id,)
+            ).fetchall()]
             profiles = conn.execute(
                 "SELECT profile_id, label, encrypted_pii, timezone, tradition, created_at FROM birth_profiles WHERE user_id = ?",
                 (user_id,),
             ).fetchall()
             guruji = conn.execute("SELECT * FROM gurujis WHERE user_id = ?", (user_id,)).fetchone()
+            account_activity = [dict(row) for row in conn.execute(
+                "SELECT action, target_id, created_at FROM audit_logs WHERE actor_user_id = ? ORDER BY created_at",
+                (user_id,),
+            ).fetchall()]
+            ai_usage = [dict(row) for row in conn.execute(
+                "SELECT usage_date, request_count, created_at FROM ai_usage WHERE user_id = ? ORDER BY usage_date",
+                (user_id,),
+            ).fetchall()]
+            payment_events = []
+            if booking_ids:
+                placeholders = ",".join("?" for _ in booking_ids)
+                payment_events = [dict(row) for row in conn.execute(
+                    f"""SELECT provider, provider_event_id, event_type, booking_id, received_at, payload_sha256
+                        FROM payment_events WHERE booking_id IN ({placeholders}) ORDER BY received_at""",
+                    tuple(booking_ids),
+                ).fetchall()]
+
         birth_profiles = [
             {
                 "profile_id": row["profile_id"],
@@ -250,14 +273,60 @@ class PrivacyService:
             for row in profiles
         ]
         return {
+            "exported_at": datetime.now(timezone.utc).isoformat(),
             "user": dict(user),
             "birth_profiles": birth_profiles,
             "guruji_profile": dict(guruji) if guruji else None,
             "bookings": bookings,
             "predictions": predictions,
             "habits": habits,
+            "account_activity": account_activity,
+            "ai_usage": ai_usage,
+            "payment_events": payment_events,
         }
 
     def delete_user_account(self, user_id: str) -> None:
+        """Erase user-owned records; retain only unlinked payment/audit evidence."""
         with self._db.connection() as conn:
+            user = conn.execute("SELECT email FROM users WHERE user_id = ?", (user_id,)).fetchone()
+            if not user:
+                raise KeyError("User not found")
+            booking_ids = [
+                row["booking_id"] for row in conn.execute(
+                    "SELECT booking_id FROM bookings WHERE user_id = ?", (user_id,)
+                ).fetchall()
+            ]
+
+            # Retain provider reconciliation hashes, but remove their link to the erased account.
+            if booking_ids:
+                placeholders = ",".join("?" for _ in booking_ids)
+                conn.execute(
+                    f"UPDATE payment_events SET booking_id = NULL WHERE booking_id IN ({placeholders})",
+                    tuple(booking_ids),
+                )
+                for booking_id in booking_ids:
+                    conn.execute("UPDATE audit_logs SET target_id = NULL WHERE target_id = ?", (booking_id,))
+
+            # Retain the audit event but remove its actor/target identifiers.
+            conn.execute("UPDATE audit_logs SET actor_user_id = NULL WHERE actor_user_id = ?", (user_id,))
+            conn.execute("UPDATE audit_logs SET target_id = NULL WHERE target_id = ?", (user_id,))
+
+            # Remove hashed rate-limit buckets associated with this account.
+            email_key = str(user["email"]).strip().lower()
+            identifiers = [
+                f"login:{email_key}",
+                f"register:{email_key}",
+                *[f"otp:{user_id}:{booking_id}" for booking_id in booking_ids],
+            ]
+            for identifier in identifiers:
+                rate_key = hashlib.sha256(identifier.encode("utf-8")).hexdigest()
+                conn.execute("DELETE FROM api_rate_limits WHERE rate_key = ?", (rate_key,))
+
+            # FK cascades erase birth profiles, Guruji profile, bookings, predictions,
+            # habits and AI usage. Payment/audit rows above are intentionally unlinked.
             conn.execute("DELETE FROM users WHERE user_id = ?", (user_id,))
+            conn.execute(
+                "INSERT INTO audit_logs (log_id, actor_user_id, action, target_id, created_at) VALUES (?, NULL, ?, NULL, ?)",
+                (str(uuid4()), "user_account_erased", datetime.now(timezone.utc).isoformat()),
+            )
+
