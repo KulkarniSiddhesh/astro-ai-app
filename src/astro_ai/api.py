@@ -294,7 +294,14 @@ def create_app(db_path: str | None = None) -> FastAPI:
 
     @application.get("/v1/config/features")
     def list_features() -> dict[str, bool]:
-        return {"marketplace_booking_enabled": marketplace_booking_enabled}
+        ai_provider_configured = bool(
+            (os.environ.get("LLM_API_KEY") and os.environ.get("LLM_API_URL"))
+            or (os.environ.get("FALLBACK_LLM_API_KEY") and os.environ.get("FALLBACK_LLM_API_URL"))
+        )
+        return {
+            "marketplace_booking_enabled": marketplace_booking_enabled,
+            "ai_provider_configured": ai_provider_configured,
+        }
 
     @application.get("/v1/locations/search")
     def search_locations(request: Request, q: str = Query(min_length=2, max_length=100)) -> list[dict[str, str | float]]:
