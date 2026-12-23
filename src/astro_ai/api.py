@@ -232,10 +232,14 @@ def create_app(db_path: str | None = None) -> FastAPI:
     @application.post("/v1/auth/register", response_model=AuthResponse)
     def register(req: RegisterRequest) -> AuthResponse:
         try:
-            consume_rate_limit(f"register:{req.email.strip().lower()}", auth_register_limit, auth_register_window)
+            rate_key, window_start = consume_rate_limit(
+                f"register:{req.email.strip().lower()}", auth_register_limit, auth_register_window
+            )
             # Public registration always creates a seeker. Admin provisioning is an
             # out-of-band operational action and is never triggered by email matching.
-            return auth_service.register(req)
+            response = auth_service.register(req)
+            clear_rate_limit(rate_key, window_start)
+            return response
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         except FileExistsError as exc:
