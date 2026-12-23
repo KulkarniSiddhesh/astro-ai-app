@@ -1,0 +1,35 @@
+name: Build and publish AstroAI container
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Build and publish to GHCR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE_OWNER: ${{ github.repository_owner }}
+          IMAGE_TAG: ${{ github.ref_name }}
+          IMAGE_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          OWNER="$(printf '%s' "$IMAGE_OWNER" | tr '[:upper:]' '[:lower:]')"
+          TAG="$(printf '%s' "$IMAGE_TAG" | tr '[:upper:]' '[:lower:]' | tr '/_' '--')"
+          IMAGE="ghcr.io/$OWNER/astro-ai-app"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker build --pull --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" --tag "$IMAGE:$IMAGE_SHA" --tag "$IMAGE:$TAG" .
+          docker push "$IMAGE:$IMAGE_SHA"
+          docker push "$IMAGE:$TAG"
