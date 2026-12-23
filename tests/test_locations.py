@@ -81,6 +81,26 @@ class TestGlobalLocationSearch(unittest.TestCase):
             self.assertEqual(response.status_code, 200)
             self.assertFalse(response.json()["marketplace_booking_enabled"])
 
+    def test_fx_reference_rates_are_dynamic_and_currency_minor_units_are_correct(self):
+        from astro_ai import payments
+
+        class _RatesResponse:
+            def raise_for_status(self):
+                return None
+
+            def json(self):
+                return {"base": "USD", "date": "2026-12-22", "rates": {"INR": 92.8, "JPY": 161.68, "KWD": 0.307}}
+
+        with patch.object(payments, "FX_RATES_FROM_USD", {"USD": 1.0}), patch.object(
+            payments, "_FX_RATES_UPDATED_AT", 0.0
+        ), patch("astro_ai.payments.httpx.get", return_value=_RatesResponse()):
+            rates = payments.get_fx_rates()
+            self.assertEqual(rates["JPY"], 161.68)
+            self.assertEqual(payments.convert_usd_to_minor(1.0, "JPY"), 162)
+            self.assertEqual(payments.convert_usd_to_minor(1.0, "KWD"), 307)
+            with self.assertRaises(ValueError):
+                payments.select_provider("JPY")
+
 
 if __name__ == "__main__":
     unittest.main()
