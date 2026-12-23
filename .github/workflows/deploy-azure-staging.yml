@@ -1,0 +1,93 @@
+name: Deploy AstroAI staging to Azure
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "Immutable 40-character Git commit SHA tag already published to GHCR"
+        required: true
+        type: string
+      location:
+        description: "Azure region"
+        required: true
+        default: centralindia
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: astroai-azure-staging-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      RESOURCE_GROUP: rg-astroai-staging
+      ENVIRONMENT_NAME: staging
+      AZURE_LOCATION: ${{ inputs.location }}
+      IMAGE_TAG: ${{ inputs.image_tag }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate immutable image tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! "$IMAGE_TAG" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "image_tag must be a lowercase 40-character commit SHA."
+            exit 1
+          fi
+
+      - name: Azure login using GitHub OIDC
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Validate infrastructure and deploy staging
+        shell: bash
+        env:
+          GHCR_REGISTRY_USERNAME: ${{ secrets.GHCR_REGISTRY_USERNAME }}
+          GHCR_READ_PACKAGES_TOKEN: ${{ secrets.GHCR_READ_PACKAGES_TOKEN }}
+          ASTROAI_DB_ADMIN_PASSWORD: ${{ secrets.ASTROAI_DB_ADMIN_PASSWORD }}
+          ASTROAI_JWT_SECRET: ${{ secrets.ASTROAI_JWT_SECRET }}
+          ASTROAI_OTP_HMAC_SECRET: ${{ secrets.ASTROAI_OTP_HMAC_SECRET }}
+          ASTROAI_PII_MASTER_KEY_B64: ${{ secrets.ASTROAI_PII_MASTER_KEY_B64 }}
+        run: |
+          set -euo pipefail
+          az bicep install
+          az bicep build --file infra/azure/main.bicep
+          az group show --name "$RESOURCE_GROUP" >/dev/null
+
+          OWNER="$(printf '%s' "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')"
+          IMAGE="ghcr.io/$OWNER/astro-ai-app:$IMAGE_TAG"
+
+          DEPLOYMENT_JSON="$(az deployment group create \
+            --name "astroai-staging-$GITHUB_RUN_ID" \
+            --resource-group "$RESOURCE_GROUP" \
+            --template-file infra/azure/main.bicep \
+            --parameters \
+              location="$AZURE_LOCATION" \
+              environmentName="$ENVIRONMENT_NAME" \
+              containerImage="$IMAGE" \
+              registryServer=ghcr.io \
+              registryUsername="$GHCR_REGISTRY_USERNAME" \
+              registryPassword="$GHCR_READ_PACKAGES_TOKEN" \
+              dbAdminLogin=astroadmin \
+              dbAdminPassword="$ASTROAI_DB_ADMIN_PASSWORD" \
+              jwtSecretKey="$ASTROAI_JWT_SECRET" \
+              otpHmacSecret="$ASTROAI_OTP_HMAC_SECRET" \
+              piiMasterKeyB64="$ASTROAI_PII_MASTER_KEY_B64" \
+            --output json)"
+
+          APP_FQDN="$(printf '%s' "$DEPLOYMENT_JSON" | python -c 'import json,sys; print(json.load(sys.stdin)["properties"]["outputs"]["appFqdn"]["value"])')"
+          echo "Deployed image: $IMAGE"
+          echo "Application endpoint: https://$APP_FQDN"
+          echo "Waiting for the application health endpoint..."
+          curl --fail --silent --show-error --retry 30 --retry-delay 10 --retry-all-errors "https://$APP_FQDN/healthz"
