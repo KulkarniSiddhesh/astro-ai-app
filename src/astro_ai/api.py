@@ -281,6 +281,10 @@ def create_app(db_path: str | None = None) -> FastAPI:
             raise HTTPException(status_code=503, detail="Database readiness check failed") from exc
         return {"status": "ok", "version": "2.0.0"}
 
+    @application.get("/v1/config/features")
+    def list_features() -> dict[str, bool]:
+        return {"marketplace_booking_enabled": marketplace_booking_enabled}
+
     @application.get("/v1/locations/search")
     def search_locations(q: str = Query(min_length=2, max_length=100)) -> list[dict[str, str | float]]:
         """Search global settlements using OpenStreetMap-derived Photon data.
@@ -556,6 +560,11 @@ def create_app(db_path: str | None = None) -> FastAPI:
     def book_guruji(
         req: PujaBookingRequest, user: TokenUser = Depends(current_user)
     ) -> PujaBooking:
+        if not marketplace_booking_enabled:
+            raise HTTPException(
+                status_code=503,
+                detail="Puja booking is paused in the public beta until verified provider, scheduling, notification and payment operations are enabled.",
+            )
         try:
             return guruji_engine.create_booking(user.user_id, req)
         except KeyError as exc:
@@ -682,21 +691,24 @@ def create_app(db_path: str | None = None) -> FastAPI:
     def proof_of_ritual(
         req: ProofOfRitualRequest, _user: TokenUser = Depends(current_user)
     ) -> ProofOfRitualCertificate:
-        return generate_proof_of_ritual(req)
+        raise HTTPException(
+            status_code=501,
+            detail="Ritual verification is not available: media provenance, consent and trusted digital signing are not implemented.",
+        )
 
     @application.post("/v1/ai/decision-windows", response_model=DecisionWindowResponse)
     def decision_windows(req: DecisionWindowRequest) -> DecisionWindowResponse:
-        try:
-            return simulate_decision_windows(req)
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=501,
+            detail="Personalized Muhurat ranking is disabled until astronomical transit and location-specific Panchang validation is complete.",
+        )
 
     @application.post("/v1/ai/rectify-birth-time", response_model=BirthTimeRectificationResponse)
     def btr_rectify(req: BirthTimeRectificationRequest) -> BirthTimeRectificationResponse:
-        try:
-            return rectify_birth_time(req)
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=501,
+            detail="Birth-time rectification is disabled until the milestone-scoring method is independently validated.",
+        )
 
     configure_tracing(application)
     return application
