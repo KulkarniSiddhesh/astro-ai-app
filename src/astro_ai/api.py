@@ -136,6 +136,11 @@ def create_app(db_path: str | None = None) -> FastAPI:
 
     @application.get("/healthz")
     def healthz() -> dict[str, str]:
+        try:
+            with db.connection() as conn:
+                conn.execute("SELECT 1")
+        except Exception as exc:
+            raise HTTPException(status_code=503, detail="Database readiness check failed") from exc
         return {"status": "ok", "version": "2.0.0"}
 
     @application.get("/v1/config/currencies")
@@ -378,16 +383,37 @@ def create_app(db_path: str | None = None) -> FastAPI:
         except RuntimeError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
 
+    @application.get("/v1/payments/status/{booking_id}")
+    def get_payment_status(
+        booking_id: str, user: TokenUser = Depends(current_user)
+    ) -> dict[str, str]:
+        try:
+            return payment_gateway.get_payment_status(booking_id, user.user_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+
     @application.post("/v1/payments/webhook/{provider}")
     async def payment_webhook(
         provider: PaymentProvider,
         request: Request,
-        x_signature: str = Header(default=""),
+        razorpay_signature: str = Header(default="", alias="X-Razorpay-Signature"),
+        stripe_signature: str = Header(default="", alias="Stripe-Signature"),
+        razorpay_event_id: str = Header(default="", alias="X-Razorpay-Event-Id"),
     ) -> dict[str, str]:
         raw_body = await request.body()
-        if not payment_gateway.verify_webhook(provider, raw_body, x_signature):
-            raise HTTPException(status_code=400, detail="Invalid webhook signature")
-        return {"status": "verified", "provider": provider.value}
+        if len(raw_body) > 1_048_576:
+            raise HTTPException(status_code=413, detail="Webhook payload is too large")
+        signature = razorpay_signature if provider == PaymentProvider.RAZORPAY else stripe_signature
+        try:
+            return payment_gateway.process_webhook(
+                provider, raw_body, signature, razorpay_event_id or None
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     # --- GDPR / DPDP Privacy Compliance ---
     @application.get("/v1/privacy/export")

@@ -1,4 +1,5 @@
 import os
+import re
 import sqlite3
 from contextlib import contextmanager
 from typing import Iterator
@@ -6,15 +7,78 @@ from typing import Iterator
 DEFAULT_DB_PATH = os.environ.get("ASTRO_DB_PATH", "astro_ai.db")
 
 
-class Database:
-    """Thread-safe SQLite WAL persistence layer (PostgreSQL-ready repository boundary)."""
+class _PostgresConnection:
+    """Small DB-API compatibility adapter for the existing parameterized SQL layer."""
 
-    def __init__(self, db_path: str = DEFAULT_DB_PATH) -> None:
-        self.db_path = db_path
-        self._init_schema()
+    def __init__(self, connection) -> None:
+        self._connection = connection
+
+    def execute(self, statement: str, parameters=()):
+        sql = statement
+        if re.match(r"\s*INSERT\s+OR\s+IGNORE\s+INTO", sql, flags=re.IGNORECASE):
+            sql = re.sub(
+                r"INSERT\s+OR\s+IGNORE\s+INTO",
+                "INSERT INTO",
+                sql,
+                count=1,
+                flags=re.IGNORECASE,
+            )
+            sql = sql.rstrip().rstrip(";") + " ON CONFLICT DO NOTHING"
+        sql = sql.replace("?", "%s")
+        return self._connection.execute(sql, parameters)
+
+    def commit(self) -> None:
+        self._connection.commit()
+
+    def rollback(self) -> None:
+        self._connection.rollback()
+
+    def close(self) -> None:
+        self._connection.close()
+
+
+class Database:
+    """SQLite for local/tests; PostgreSQL for deployed environments."""
+
+    def __init__(self, db_path: str | None = None) -> None:
+        self.database_url = os.environ.get("DATABASE_URL") if db_path is None else None
+        self.is_postgres = bool(self.database_url)
+        self.db_path = db_path or DEFAULT_DB_PATH
+        if not self.is_postgres and db_path is None and os.environ.get("ENV", "development").lower() == "production":
+            raise RuntimeError("DATABASE_URL must be configured in production.")
+        if self.is_postgres:
+            self._validate_postgres_connection()
+        else:
+            self._init_schema()
+
+    def _validate_postgres_connection(self) -> None:
+        try:
+            import psycopg
+            from psycopg.rows import dict_row
+
+            with psycopg.connect(self.database_url, row_factory=dict_row) as conn:
+                conn.execute("SELECT 1")
+        except Exception as exc:
+            raise RuntimeError("Unable to connect to PostgreSQL using DATABASE_URL.") from exc
 
     @contextmanager
-    def connection(self) -> Iterator[sqlite3.Connection]:
+    def connection(self) -> Iterator:
+        if self.is_postgres:
+            import psycopg
+            from psycopg.rows import dict_row
+
+            conn = psycopg.connect(self.database_url, row_factory=dict_row)
+            adapter = _PostgresConnection(conn)
+            try:
+                yield adapter
+                adapter.commit()
+            except Exception:
+                adapter.rollback()
+                raise
+            finally:
+                adapter.close()
+            return
+
         conn = sqlite3.connect(self.db_path, check_same_thread=False)
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA journal_mode=WAL;")
@@ -22,6 +86,9 @@ class Database:
         try:
             yield conn
             conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
         finally:
             conn.close()
 
@@ -143,6 +210,17 @@ class Database:
                     action TEXT NOT NULL,
                     target_id TEXT,
                     created_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS payment_events (
+                    event_pk TEXT PRIMARY KEY,
+                    provider TEXT NOT NULL,
+                    provider_event_id TEXT NOT NULL,
+                    event_type TEXT NOT NULL,
+                    booking_id TEXT,
+                    received_at TEXT NOT NULL,
+                    payload_sha256 TEXT NOT NULL,
+                    UNIQUE(provider, provider_event_id)
                 );
                 """
             )
