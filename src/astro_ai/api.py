@@ -110,7 +110,14 @@ def create_app(db_path: str | None = None) -> FastAPI:
     ) == "1"
 
     configure_logging()
-    application = FastAPI(title="AstroAI Global + Guruji & E-Puja Platform", version="2.0.0")
+    production_mode = os.environ.get("ENV", "development").lower() == "production"
+    application = FastAPI(
+        title="AstroAI Global + Guruji & E-Puja Platform",
+        version="2.0.0",
+        docs_url=None if production_mode else "/docs",
+        redoc_url=None if production_mode else "/redoc",
+        openapi_url=None if production_mode else "/openapi.json",
+    )
     http_logger = logging.getLogger("astroai.http")
 
     @application.middleware("http")
@@ -435,7 +442,9 @@ def create_app(db_path: str | None = None) -> FastAPI:
 
     # --- Astrology Chart (Vedic + Western, Timezone-Aware) & AI ---
     @application.post("/v1/charts/generate", response_model=AstrologyChart)
-    def create_chart(req: ChartRequest) -> AstrologyChart:
+    def create_chart(req: ChartRequest, request: Request) -> AstrologyChart:
+        client_ip = request.client.host if request.client else "unknown"
+        consume_rate_limit(f"chart:{client_ip}", 30, 60)
         try:
             return generate_chart(req)
         except ValueError as exc:
@@ -684,7 +693,9 @@ def create_app(db_path: str | None = None) -> FastAPI:
 
     # --- Novel / Patent-Candidate Engines ---
     @application.post("/v1/novel/cross-tradition-consensus", response_model=ConsensusVectorResponse)
-    def cross_tradition_consensus(req: ChartRequest) -> ConsensusVectorResponse:
+    def cross_tradition_consensus(req: ChartRequest, request: Request) -> ConsensusVectorResponse:
+        client_ip = request.client.host if request.client else "unknown"
+        consume_rate_limit(f"consensus:{client_ip}", 30, 60)
         try:
             return compute_cross_tradition_consensus(req)
         except ValueError as exc:
