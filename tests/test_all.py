@@ -7,7 +7,7 @@ import json
 import time
 from fastapi.testclient import TestClient
 
-from astro_ai.security import BirthPII, PIIVault, sanitize_for_llm
+from astro_ai.security import BirthPII, PIIVault, sanitize_for_llm, sanitize_user_question
 from astro_ai.ephemeris import ChartRequest, ChartTradition, generate_chart
 from astro_ai.ai_orchestrator import GroundedAIOrchestrator
 from astro_ai.auth import AuthService, UserRole
