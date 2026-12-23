@@ -698,6 +698,8 @@ class GurujiDispatchEngine:
             current = BookingStatus(row["status"])
             if is_customer and not is_admin and new_status != BookingStatus.CANCELLED:
                 raise PermissionError("Customers may only request booking cancellation.")
+            if is_customer and not is_admin and new_status == BookingStatus.CANCELLED and row["payment_status"] == "PAID":
+                raise PermissionError("Paid bookings require a supported refund workflow before cancellation.")
             if is_assigned_guruji and not is_admin and new_status not in {BookingStatus.EN_ROUTE, BookingStatus.COMPLETED}:
                 raise PermissionError("Guruji may only update assigned booking progress.")
             allowed = {
