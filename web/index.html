@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AstroAI Global — Clarity, Vedic & Western Insights, & Verified Pujas</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://js.stripe.com/v3/"></script>
+  <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <style>
     body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
@@ -613,6 +615,28 @@
     });
     document.querySelectorAll('.quick-chip').forEach(c => c.addEventListener('click', () => askQuestion(c.dataset.quickAsk)));
 
+    async function waitForPaymentConfirmation(bookingId, stateElement) {
+      for (let attempt = 0; attempt < 30; attempt += 1) {
+        try {
+          const status = await apiFetch('/v1/payments/status/' + encodeURIComponent(bookingId));
+          if (status.payment_status === 'PAID') {
+            stateElement.textContent = 'Payment confirmed. Your booking is paid.';
+            toast('Payment confirmed.');
+            return;
+          }
+          if (status.payment_status === 'FAILED') {
+            stateElement.textContent = 'Payment failed. Please contact support before trying again.';
+            return;
+          }
+        } catch (err) {
+          stateElement.textContent = 'Payment submitted. Confirmation is still pending.';
+          return;
+        }
+        await new Promise(resolve => setTimeout(resolve, 2000));
+      }
+      stateElement.textContent = 'Payment submitted. Provider confirmation is still pending; you can safely close this window.';
+    }
+
     document.getElementById('btn-confirm-booking').addEventListener('click', async () => {
       if (!activeBookingPuja) return;
       const city = CITIES.find(c => c.id === document.getElementById('bm-city').value) || CITIES[0];
@@ -639,11 +663,59 @@
         resBox.innerHTML = `
           <p class="font-bold">Booking request created (${escapeHtml(booking.delivery_mode.replaceAll('_', ' '))})</p>
           <p>Payment Provider: <strong>${escapeHtml(order.provider.toUpperCase())}</strong> • Order: <span class="font-mono">${escapeHtml(order.order_id)}</span></p>
-          <p class="text-xs">Payment is pending. This prototype does not yet provide a customer checkout flow.</p>
-          ${booking.meeting_url ? `<p>Live / Proof Link: <span class="font-mono">${escapeHtml(booking.meeting_url)}</span></p>` : ''}
+          <p id="payment-state" class="text-xs" aria-live="polite">${order.mode === 'live' ? 'Complete secure checkout to pay.' : 'Test mode: no payment has been taken.'}</p>
+          <div id="stripe-payment-element" class="my-3"></div>
+          <button id="btn-stripe-pay" type="button" class="hidden w-full rounded-xl bg-indigo-900 px-4 py-2 text-white text-xs font-semibold">Pay securely</button>
+          <button id="btn-razorpay-pay" type="button" class="hidden w-full rounded-xl bg-indigo-900 px-4 py-2 text-white text-xs font-semibold">Continue to Razorpay</button>
+          ${booking.meeting_url ? `<p class="mt-2">Live / Proof Link: <span class="font-mono">${escapeHtml(booking.meeting_url)}</span></p>` : ''}
         `;
         resBox.classList.remove('hidden');
-        toast('Booking request created. Payment is still pending.');
+        const paymentState = document.getElementById('payment-state');
+
+        if (order.mode === 'live' && order.provider === 'stripe' && order.client_secret && window.Stripe) {
+          const stripe = window.Stripe(order.public_key);
+          const elements = stripe.elements({ clientSecret: order.client_secret });
+          elements.create('payment').mount('#stripe-payment-element');
+          const payButton = document.getElementById('btn-stripe-pay');
+          payButton.classList.remove('hidden');
+          payButton.addEventListener('click', async () => {
+            payButton.disabled = true;
+            const result = await stripe.confirmPayment({
+              elements,
+              confirmParams: { return_url: window.location.href },
+              redirect: 'if_required'
+            });
+            if (result.error) {
+              paymentState.textContent = result.error.message || 'Payment could not be completed.';
+              payButton.disabled = false;
+              return;
+            }
+            paymentState.textContent = 'Payment submitted. Waiting for secure provider confirmation...';
+            await waitForPaymentConfirmation(booking.booking_id, paymentState);
+          });
+        } else if (order.mode === 'live' && order.provider === 'razorpay' && window.Razorpay) {
+          const payButton = document.getElementById('btn-razorpay-pay');
+          payButton.classList.remove('hidden');
+          payButton.addEventListener('click', () => {
+            const checkout = new window.Razorpay({
+              key: order.public_key,
+              amount: order.amount_minor,
+              currency: order.currency,
+              name: 'AstroAI Global',
+              description: booking.puja_name,
+              order_id: order.order_id,
+              handler: async () => {
+                paymentState.textContent = 'Payment submitted. Waiting for secure provider confirmation...';
+                await waitForPaymentConfirmation(booking.booking_id, paymentState);
+              },
+              modal: {
+                ondismiss: () => { paymentState.textContent = 'Checkout closed. Payment status remains pending until provider confirmation.'; }
+              }
+            });
+            checkout.open();
+          });
+        }
+        toast(order.mode === 'live' ? 'Secure checkout is ready.' : 'Test order created; no charge was made.');
       } catch (err) {
         toast(err.message);
       }
