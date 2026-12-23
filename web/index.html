@@ -420,8 +420,8 @@
     let activeBookingPuja = null;
     let marketplaceBookingEnabled = false;
 
-    const detectedTz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-    document.getElementById('detected-tz-badge').textContent = `Local timezone detected: ${detectedTz}`;
+    const detectedTz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+    document.getElementById('detected-tz-badge').textContent = detectedTz ? `Local timezone detected: ${detectedTz}` : 'Local timezone unavailable — choose a supported device/browser setting.';
 
     function toast(msg) {
       const el = document.getElementById('toast');
@@ -749,6 +749,7 @@
     });
 
     async function doAuth(ep) {
+      if (!detectedTz) { toast('Your local timezone could not be detected. Enable automatic timezone detection before registering.'); return; }
       try {
         const res = await apiFetch(ep, {
           method: 'POST',
