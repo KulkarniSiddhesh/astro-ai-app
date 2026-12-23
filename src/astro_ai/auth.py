@@ -37,7 +37,7 @@ class RegisterRequest(BaseModel):
     full_name: str
     password: str
     preferred_currency: str = "USD"
-    preferred_timezone: str = "UTC"
+    preferred_timezone: str
     preferred_language: str = "English"
 
 
