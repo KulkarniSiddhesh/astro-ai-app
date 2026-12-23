@@ -113,6 +113,12 @@ def main() -> int:
         for item in summaries:
             print(f"  {item[0]}: {item[1]} source / {item[2]} target")
 
+        if args.apply and any(target_count > 0 for _, _, target_count in summaries):
+            raise RuntimeError(
+                "Target application tables must be empty. Run this before starting the API against PostgreSQL; "
+                "for a partial/previous import, recreate an empty target and retry."
+            )
+
         if not args.apply:
             print("Validation only. No rows were written. Re-run with --apply to import.")
             return 0
@@ -123,11 +129,21 @@ def main() -> int:
                 continue
             source_count, inserted = copy_table(source, target, table)
             results.append((table, source_count, inserted))
+        verification = []
+        for table, source_count, _inserted in results:
+            target_count = target.execute(
+                sql.SQL("SELECT COUNT(*) AS row_count FROM {}").format(sql.Identifier(table))
+            ).fetchone()["row_count"]
+            if target_count != source_count:
+                raise RuntimeError(
+                    f"Post-import row-count mismatch for {table}: source={source_count}, target={target_count}"
+                )
+            verification.append((table, source_count, target_count))
         target.commit()
 
-        print("Import committed (table, source rows, newly inserted rows):")
-        for item in results:
-            print(f"  {item[0]}: {item[1]} source / {item[2]} inserted")
+        print("Import committed and row counts verified (table, SQLite rows, PostgreSQL rows):")
+        for item in verification:
+            print(f"  {item[0]}: {item[1]} source / {item[2]} target")
         print("No SQLite rows were deleted or modified.")
         return 0
     except Exception:
