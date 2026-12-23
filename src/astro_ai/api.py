@@ -3,12 +3,15 @@ import hashlib
 import logging
 import re
 import time
+import threading
 from uuid import uuid4
 from pathlib import Path
 from datetime import datetime, timezone
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse
+import httpx
+from timezonefinder import TimezoneFinder
 from pydantic import BaseModel, Field
 
 from astro_ai.db import Database
@@ -97,6 +100,10 @@ def create_app(db_path: str | None = None) -> FastAPI:
         )
     ).resolve()
     web_index = web_root / "index.html"
+    location_cache: dict[str, tuple[float, list[dict]]] = {}
+    location_cache_lock = threading.Lock()
+    timezone_finder = TimezoneFinder()
+
 
     configure_logging()
     application = FastAPI(title="AstroAI Global + Guruji & E-Puja Platform", version="2.0.0")
@@ -273,6 +280,87 @@ def create_app(db_path: str | None = None) -> FastAPI:
         except Exception as exc:
             raise HTTPException(status_code=503, detail="Database readiness check failed") from exc
         return {"status": "ok", "version": "2.0.0"}
+
+    @application.get("/v1/locations/search")
+    def search_locations(q: str = Query(min_length=2, max_length=100)) -> list[dict[str, str | float]]:
+        """Search global settlements using OpenStreetMap-derived Photon data.
+
+        Results are cached in-process to reduce upstream traffic. The public pilot
+        must retain OpenStreetMap attribution and treat this free geocoder as a
+        best-effort dependency, not an availability SLA.
+        """
+        query = " ".join(q.split())
+        if len(query) < 2:
+            return []
+        cache_key = query.casefold()
+        now = time.monotonic()
+        with location_cache_lock:
+            cached = location_cache.get(cache_key)
+            if cached and now - cached[0] < 21600:
+                return cached[1]
+
+        try:
+            response = httpx.get(
+                "https://photon.komoot.io/api/",
+                params={"q": query, "limit": 8, "lang": "en"},
+                headers={"User-Agent": "AstroAI-Global/2.0 (global city search)"},
+                timeout=6.0,
+            )
+            response.raise_for_status()
+            payload = response.json()
+        except (httpx.HTTPError, ValueError) as exc:
+            raise HTTPException(
+                status_code=503,
+                detail="Global location search is temporarily unavailable. Please try again.",
+            ) from exc
+
+        results: list[dict[str, str | float]] = []
+        for feature in payload.get("features", []):
+            properties = feature.get("properties") or {}
+            geometry = feature.get("geometry") or {}
+            coordinates = geometry.get("coordinates") or []
+            if len(coordinates) < 2:
+                continue
+            place_type = str(properties.get("type") or "").casefold()
+            if place_type and place_type not in {
+                "city", "town", "village", "municipality", "locality", "hamlet"
+            }:
+                continue
+            city_name = properties.get("city") or properties.get("name")
+            country = properties.get("country")
+            if not city_name or not country:
+                continue
+            try:
+                longitude, latitude = float(coordinates[0]), float(coordinates[1])
+                if not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
+                    continue
+                timezone_name = timezone_finder.timezone_at(lat=latitude, lng=longitude)
+            except (TypeError, ValueError):
+                continue
+            if not timezone_name:
+                continue
+            state = properties.get("state")
+            label_parts = [str(city_name)]
+            if state and str(state).casefold() != str(city_name).casefold():
+                label_parts.append(str(state))
+            label_parts.append(str(country))
+            results.append({
+                "id": f"{latitude:.5f}:{longitude:.5f}",
+                "label": ", ".join(label_parts),
+                "city": str(city_name),
+                "country": str(country),
+                "country_code": str(properties.get("countrycode") or "").upper(),
+                "latitude": latitude,
+                "longitude": longitude,
+                "timezone": timezone_name,
+            })
+
+        with location_cache_lock:
+            if len(location_cache) >= 256:
+                oldest_key = min(location_cache, key=lambda key: location_cache[key][0])
+                location_cache.pop(oldest_key, None)
+            location_cache[cache_key] = (now, results)
+        return results
 
     @application.get("/v1/config/currencies")
     def list_currencies() -> dict[str, float]:
