@@ -107,7 +107,7 @@ class Database:
                     password_hash TEXT NOT NULL,
                     role TEXT NOT NULL CHECK(role IN ('seeker', 'guruji', 'admin')),
                     preferred_currency TEXT NOT NULL DEFAULT 'USD',
-                    preferred_timezone TEXT NOT NULL DEFAULT 'UTC',
+                    preferred_timezone TEXT NOT NULL,
                     preferred_language TEXT NOT NULL DEFAULT 'English',
                     created_at TEXT NOT NULL
                 );
