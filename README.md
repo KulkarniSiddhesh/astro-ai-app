@@ -9,7 +9,7 @@ AstroAI Global is an early-stage AI-assisted astrology and Guruji / e-Puja marke
 - SQLite remains supported for local development and isolated unit tests.
 - Birth-profile PII is encrypted with AES-256-GCM; production requires a persistent `PII_MASTER_KEY_B64`.
 - AI requests require authentication, recompute chart facts server-side, use an allowlisted chart context, redact common direct identifiers, apply provider circuit breakers and enforce a configurable daily per-user request limit (20 by default).\n- Stripe PaymentIntent and Razorpay order adapters, provider-specific signed webhook verification, idempotent payment-event storage, owner-scoped payment status and checkout UI are implemented. Live provider accounts, credentials, checkout flows and refund operations have not yet been exercised in a production-like merchant environment. Production direct-confirmation API is disabled; payment state is updated from verified webhooks.
-- The HTML frontend is a prototype, not yet a complete installable PWA.
+- The HTML frontend now has a PWA manifest, SVG icon and service worker app-shell cache. API/authenticated traffic is never cached. This is not full offline functionality: external CDN assets and live API workflows still require connectivity.
 
 ## Local development (SQLite)
 
@@ -70,9 +70,13 @@ Do not commit real credentials or production PII.
 
 ```bash
 PYTHONPATH=src python -m unittest discover -s tests -v
+npm install
+npx playwright install chromium
+python -m http.server 8080 --directory web
+npm run test:e2e
 ```
 
-GitHub Actions installs dependencies, applies migrations against PostgreSQL, compiles the Python source and runs the test suite. PostgreSQL integration tests are skipped when `DATABASE_URL` is not provided.
+GitHub Actions installs dependencies, applies migrations against PostgreSQL, compiles the Python source, builds the production container, runs unit/integration tests and executes Playwright + axe accessibility/PWA smoke checks. PostgreSQL integration tests are skipped when `DATABASE_URL` is not provided. The automated axe scan currently covers the initial homepage state and does not certify every interactive state as WCAG 2.2 AA.
 
 The existing suite is a baseline, not evidence of 100% coverage or production security. The pytest coverage threshold in `pyproject.toml` is not currently the CI acceptance gate.
 
