@@ -214,6 +214,14 @@
                 <label for="birth-city" class="block text-[11px] font-semibold text-slate-600">Birth City (auto-sets timezone & coordinates)</label>
                 <select id="birth-city" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs bg-white"></select>
               </div>
+              <div class="col-span-2">
+                <label for="birth-fold" class="block text-[11px] font-semibold text-slate-600">Repeated local time during daylight-saving change (only if applicable)</label>
+                <select id="birth-fold" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs bg-white">
+                  <option value="">Automatic (normal times)</option>
+                  <option value="0">First occurrence of repeated time</option>
+                  <option value="1">Second occurrence of repeated time</option>
+                </select>
+              </div>
             </div>
             <button id="btn-compute-both" type="button" class="w-full py-2.5 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-white text-xs font-semibold shadow-sm transition">
               Generate Vedic + Western Insights
@@ -322,6 +330,7 @@
           </select>
         </div>
         <div id="planet-table" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 text-xs"></div>
+        <div id="chart-metadata" class="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600" aria-live="polite"></div>
       </div>
     </section>
 
@@ -467,7 +476,8 @@
         latitude: city.lat,
         longitude: city.lon,
         timezone: city.tz,
-        tradition: document.getElementById('chart-tradition').value
+        tradition: document.getElementById('chart-tradition').value,
+        fold: document.getElementById('birth-fold').value === '' ? null : Number(document.getElementById('birth-fold').value)
       };
       try {
         const [chart, consensus] = await Promise.all([
@@ -481,11 +491,17 @@
         document.getElementById('c-moon').textContent = `${consensus.vedic_moon} / ${consensus.western_moon}`;
         const notes = [...consensus.shared_archetypes, ...consensus.divergence_notes];
         document.getElementById('consensus-notes').innerHTML = notes.map(n => `<p>• ${escapeHtml(n)}</p>`).join('');
+        document.getElementById('chart-metadata').innerHTML = `
+          <p class="font-semibold text-slate-800">${escapeHtml(chart.calculation_engine)}</p>
+          <p class="mt-1">Ascendant: ${escapeHtml(chart.lagna_sign)} • Navamsa: ${escapeHtml(chart.navamsa_sign)}</p>
+          <p>Moon Nakshatra: ${escapeHtml(chart.moon_nakshatra)} • Birth Mahadasha: ${escapeHtml(chart.birth_mahadasha_lord)} • Current Mahadasha: ${escapeHtml(chart.active_mahadasha)}</p>
+          <p class="mt-2">${escapeHtml(chart.calculation_disclaimer)}</p>
+        `;
         document.getElementById('planet-table').innerHTML = chart.planets.map(p => `
           <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
             <p class="font-bold text-slate-900">${escapeHtml(p.planet)}</p>
             <p class="text-indigo-900 font-semibold">${escapeHtml(p.sign)} ${escapeHtml(p.degree_in_sign)}°</p>
-            <p class="text-[11px] text-slate-500">House ${p.house}</p>
+            <p class="text-[11px] text-slate-500">House ${p.house}${p.retrograde ? ' • Retrograde' : ''}</p>
           </div>
         `).join('');
         toast(`Profile computed for ${city.city}`);
