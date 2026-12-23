@@ -270,7 +270,7 @@
           <div class="flex items-center justify-between pb-3 border-b border-slate-100">
             <div>
               <h3 class="text-sm font-bold text-slate-900">AI Astrology Companion</h3>
-              <p class="text-[11px] text-slate-500">Zero-PII sanitized • Grounded strictly in your computed planets</p>
+              <p class="text-[11px] text-slate-500">Direct identifiers redacted where detected • Grounded in server-computed chart facts • 20 questions/day</p>
             </div>
             <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">Non-Fear-Mongering</span>
           </div>
@@ -418,6 +418,7 @@
 
     let token = null;
     let currentChart = null;
+    let currentChartRequest = null;
     let catalogCache = [];
     let activeBookingPuja = null;
 
@@ -485,6 +486,7 @@
           apiFetch('/v1/novel/cross-tradition-consensus', { method: 'POST', body: JSON.stringify(payload) })
         ]);
         currentChart = chart;
+        currentChartRequest = payload;
         document.getElementById('consensus-badge').textContent = `${Math.round(consensus.alignment_score * 100)}% Aligned`;
         document.getElementById('c-rising').textContent = `${consensus.vedic_lagna} / ${consensus.western_lagna}`;
         document.getElementById('c-sun').textContent = `${consensus.vedic_sun} / ${consensus.western_sun}`;
@@ -616,7 +618,7 @@
       const box = document.getElementById('chat-box');
       box.innerHTML += `<div class="flex justify-end"><div class="bg-indigo-900 text-white rounded-2xl px-4 py-2.5 text-xs max-w-[85%]">${escapeHtml(q)}</div></div>`;
       try {
-        const res = await apiFetch('/v1/ai/ask', { method: 'POST', body: JSON.stringify({ question: q, chart: currentChart }) });
+        const res = await apiFetch('/v1/ai/ask', { method: 'POST', body: JSON.stringify({ question: q, chart: currentChartRequest }) });
         box.innerHTML += `<div class="bg-slate-100 text-slate-800 rounded-2xl px-4 py-3 text-xs max-w-[85%]">${escapeHtml(res.answer)}<p class="text-[10px] text-slate-400 mt-1">Source: ${escapeHtml(res.provider)}</p></div>`;
         box.scrollTop = box.scrollHeight;
       } catch (err) {

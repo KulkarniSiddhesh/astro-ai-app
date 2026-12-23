@@ -47,9 +47,84 @@ class PIIVault:
 
 
 def sanitize_for_llm(chart_json: dict) -> dict:
-    """Strip all PII fields before sending chart context to external LLM APIs."""
-    blocked_keys = {
-        "full_name", "email", "phone", "birth_place",
-        "latitude", "longitude", "address", "user_id",
+    """Allowlist and validate only chart facts needed by the model."""
+    signs = {
+        "Aries", "Taurus", "Gemini", "Cancer", "Leo", "Virgo",
+        "Libra", "Scorpio", "Sagittarius", "Capricorn", "Aquarius", "Pisces",
     }
-    return {k: v for k, v in chart_json.items() if k not in blocked_keys}
+    nakshatras = {
+        "Ashwini", "Bharani", "Krittika", "Rohini", "Mrigashira", "Ardra",
+        "Punarvasu", "Pushya", "Ashlesha", "Magha", "Purva Phalguni", "Uttara Phalguni",
+        "Hasta", "Chitra", "Swati", "Vishakha", "Anuradha", "Jyeshtha", "Mula",
+        "Purva Ashadha", "Uttara Ashadha", "Shravana", "Dhanishta", "Shatabhisha",
+        "Purva Bhadrapada", "Uttara Bhadrapada", "Revati",
+    }
+    dasha_lords = {"Ketu", "Venus", "Sun", "Moon", "Mars", "Rahu", "Jupiter", "Saturn", "Mercury"}
+    safe: dict = {}
+    if chart_json.get("tradition") in {"vedic", "western"}:
+        safe["tradition"] = chart_json["tradition"]
+    if chart_json.get("house_system") in {"Whole Sign", "Placidus", "Equal"}:
+        safe["house_system"] = chart_json["house_system"]
+    if isinstance(chart_json.get("ayanamsha"), str) and (
+        chart_json["ayanamsha"].startswith("Lahiri (") or chart_json["ayanamsha"] == "Tropical (0.0°)"
+    ):
+        safe["ayanamsha"] = chart_json["ayanamsha"][:40]
+    for key in ("lagna_sign", "navamsa_sign", "sun_sign", "moon_sign"):
+        if chart_json.get(key) in signs:
+            safe[key] = chart_json[key]
+    if chart_json.get("moon_nakshatra") in nakshatras:
+        safe["moon_nakshatra"] = chart_json["moon_nakshatra"]
+    for key in ("birth_mahadasha_lord", "active_mahadasha"):
+        if chart_json.get(key) in dasha_lords:
+            safe[key] = chart_json[key]
+    if isinstance(chart_json.get("mangal_dosha"), bool):
+        safe["mangal_dosha"] = chart_json["mangal_dosha"]
+
+    planet_fields = {}
+    allowed_planets = {"Sun", "Moon", "Mercury", "Venus", "Mars", "Jupiter", "Saturn", "Rahu", "Ketu"}
+    planets = chart_json.get("planets")
+    if isinstance(planets, list):
+        for item in planets[:9]:
+            if not isinstance(item, dict) or item.get("planet") not in allowed_planets:
+                continue
+            name = item["planet"]
+            if item.get("sign") not in signs:
+                continue
+            try:
+                degree = float(item.get("degree_in_sign"))
+                longitude = float(item.get("longitude"))
+                house = int(item.get("house"))
+            except (TypeError, ValueError):
+                continue
+            if not (0 <= degree < 30 and 0 <= longitude < 360 and 1 <= house <= 12):
+                continue
+            planet_fields[name] = {
+                "planet": name,
+                "sign": item["sign"],
+                "degree_in_sign": round(degree, 4),
+                "longitude": round(longitude, 6),
+                "house": house,
+                "retrograde": bool(item.get("retrograde", False)),
+            }
+    if planet_fields:
+        safe["planets"] = list(planet_fields.values())
+
+    houses = chart_json.get("houses")
+    if isinstance(houses, dict):
+        safe["houses"] = {
+            str(key): value
+            for key, value in list(houses.items())[:12]
+            if str(key).isdigit() and 1 <= int(key) <= 12 and value in signs
+        }
+    return safe
+
+def sanitize_user_question(question: str, max_length: int = 2000) -> str:
+    """Bound user input and redact common direct identifiers before external LLM calls."""
+    import re
+
+    value = "".join(ch for ch in str(question) if ch.isprintable() or ch in "\n\t").strip()
+    value = value[:max_length]
+    value = re.sub(r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", "[redacted email]", value)
+    value = re.sub(r"(?<!\w)(?:\+?\d[\d\s().-]{7,}\d)(?!\w)", "[redacted number]", value)
+    value = re.sub(r"https?://\S+", "[redacted link]", value, flags=re.IGNORECASE)
+    return value
