@@ -30,6 +30,9 @@ param dbAdminPassword string
 param jwtSecretKey string
 
 @secure()
+param otpHmacSecret string
+
+@secure()
 param piiMasterKeyB64 string
 
 param databaseName string = 'astro_ai'
@@ -281,6 +284,15 @@ resource jwtSecret 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = {
   }
 }
 
+resource otpHmacSecretResource 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = {
+  parent: keyVault
+  name: 'otp-hmac-secret'
+  properties: {
+    value: otpHmacSecret
+    contentType: 'text/plain'
+  }
+}
+
 resource piiKeySecret 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = {
   parent: keyVault
   name: 'pii-master-key-b64'
@@ -337,6 +349,11 @@ resource containerApp 'Microsoft.App/containerApps@2024-03-01' = {
           identity: appIdentity.id
         }
         {
+          name: 'otp-hmac-secret'
+          keyVaultUrl: '${keyVault.properties.vaultUri}secrets/otp-hmac-secret'
+          identity: appIdentity.id
+        }
+        {
           name: 'pii-master-key-b64'
           keyVaultUrl: '${keyVault.properties.vaultUri}secrets/pii-master-key-b64'
           identity: appIdentity.id
@@ -377,6 +394,10 @@ resource containerApp 'Microsoft.App/containerApps@2024-03-01' = {
             {
               name: 'JWT_SECRET_KEY'
               secretRef: 'jwt-secret-key'
+            }
+            {
+              name: 'OTP_HMAC_SECRET'
+              secretRef: 'otp-hmac-secret'
             }
             {
               name: 'PII_MASTER_KEY_B64'
