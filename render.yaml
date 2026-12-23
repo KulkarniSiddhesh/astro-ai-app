@@ -1,0 +1,26 @@
+services:
+  - type: web
+    name: astro-ai-global-staging
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: main
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    autoDeployTrigger: commit
+    healthCheckPath: /
+    envVars:
+      - key: PORT
+        value: "10000"
+      - key: ENV
+        value: staging
+      - key: AI_DAILY_REQUEST_LIMIT
+        value: "10"
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET_KEY
+        sync: false
+      - key: PII_MASTER_KEY_B64
+        sync: false
+      - key: OTP_HMAC_SECRET
+        sync: false
