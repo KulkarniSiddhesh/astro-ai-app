@@ -65,18 +65,6 @@ def get_fx_rates() -> dict[str, float]:
             return {"USD": 1.0}
         return dict(FX_RATES_FROM_USD)
 
-CURRENCY_SYMBOLS: dict[str, str] = {
-    "USD": "$",
-    "INR": "₹",
-    "GBP": "£",
-    "EUR": "€",
-    "CAD": "C$",
-    "AUD": "A$",
-    "SGD": "S$",
-    "AED": "AED ",
-}
-
-
 def select_provider(currency: str) -> PaymentProvider:
     cur = currency.upper()
     rates = get_fx_rates()
