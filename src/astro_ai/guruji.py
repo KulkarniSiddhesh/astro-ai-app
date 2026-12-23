@@ -277,7 +277,7 @@ class GurujiRegisterRequest(BaseModel):
     phone: str
     country: str
     city: str
-    timezone: str = "UTC"
+    timezone: str
     languages: list[str]
     specialties: list[str]
     offers_video_epuja: bool = True
