@@ -47,3 +47,17 @@ test("layout does not introduce horizontal overflow on common viewports", async 
     expect(dimensions.document, JSON.stringify({ viewport, dimensions })).toBeLessThanOrEqual(dimensions.viewport);
   }
 });
+
+
+test("service worker serves the cached app shell when offline", async ({ page, context }) => {
+  await page.goto("/", { waitUntil: "load" });
+  const scope = await page.evaluate(async () => {
+    const registration = await navigator.serviceWorker.ready;
+    return registration.scope;
+  });
+  expect(scope).toBe("http://localhost:8080/");
+  await context.setOffline(true);
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(page.locator("h1").first()).toBeVisible();
+  await context.setOffline(false);
+});
