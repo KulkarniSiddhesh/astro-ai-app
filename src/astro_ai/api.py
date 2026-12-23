@@ -325,23 +325,29 @@ def create_app(db_path: str | None = None) -> FastAPI:
 
     @application.post("/v1/guruji/bookings/{booking_id}/status", response_model=PujaBooking)
     def update_guruji_booking_status(
-        booking_id: str, req: StatusUpdateRequest, _user: TokenUser = Depends(current_user)
+        booking_id: str, req: StatusUpdateRequest, user: TokenUser = Depends(current_user)
     ) -> PujaBooking:
         try:
-            return guruji_engine.update_status(booking_id, req.status)
+            return guruji_engine.update_status(booking_id, req.status, user.user_id, user.role.value)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     @application.post("/v1/guruji/bookings/{booking_id}/verify-otp", response_model=PujaBooking)
     def verify_guruji_otp(
-        booking_id: str, req: OTPVerifyRequest, _user: TokenUser = Depends(current_user)
+        booking_id: str, req: OTPVerifyRequest, user: TokenUser = Depends(current_user)
     ) -> PujaBooking:
         try:
-            return guruji_engine.verify_otp_and_start(booking_id, req.otp_code)
+            return guruji_engine.verify_otp_and_start(booking_id, req.otp_code, user.user_id)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
 
     # --- Global Multi-Currency Payments (Stripe + Razorpay) ---
     @application.post("/v1/payments/create-order", response_model=PaymentOrderResponse)
