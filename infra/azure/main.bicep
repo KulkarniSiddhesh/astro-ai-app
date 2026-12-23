@@ -103,9 +103,6 @@ resource postgresSubnet 'Microsoft.Network/virtualNetworks/subnets@2024-05-01' =
         name: 'Microsoft.DBforPostgreSQL-flexibleServers'
         properties: {
           serviceName: 'Microsoft.DBforPostgreSQL/flexibleServers'
-          actions: [
-            'Microsoft.Network/virtualNetworks/subnets/join/action'
-          ]
         }
       }
     ]
