@@ -28,7 +28,7 @@ class TokenUser(BaseModel):
     full_name: str
     role: UserRole
     preferred_currency: str = "USD"
-    preferred_timezone: str = "UTC"
+    preferred_timezone: str
     preferred_language: str = "English"
 
 
@@ -145,7 +145,7 @@ def decode_access_token(token: str) -> TokenUser:
         full_name=payload["full_name"],
         role=UserRole(payload["role"]),
         preferred_currency=payload.get("cur", "USD"),
-        preferred_timezone=payload.get("tz", "UTC"),
+        preferred_timezone=payload.get("tz"),
         preferred_language=payload.get("lang", "English"),
     )
 
