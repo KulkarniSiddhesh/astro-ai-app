@@ -188,6 +188,13 @@ class TestGlobalPlatformEndToEnd(unittest.TestCase):
         ).json()
         self.assertEqual(usd_booking["payment_provider"], "stripe")
         self.assertIn("https://epuja.astroai.global/live/", usd_booking["meeting_url"])
+        self.assertRegex(usd_booking["customer_otp"], r"^\\d{6}$")
+        otp_path = f"/v1/guruji/bookings/{usd_booking['booking_id']}/verify-otp"
+        self.assertEqual(
+            self.client.post(otp_path, headers=g_hdr, json={"otp_code": usd_booking["customer_otp"]}).status_code,
+            400,
+            "Unpaid bookings must not pass arrival verification",
+        )
         stripe_order = self.client.post(
             "/v1/payments/create-order", headers=seeker_hdr, json={"booking_id": usd_booking["booking_id"]}
         ).json()
@@ -206,6 +213,12 @@ class TestGlobalPlatformEndToEnd(unittest.TestCase):
             },
         )
         self.assertEqual(paid_s.json()["status"], "PAID")
+        verified_arrival = self.client.post(
+            otp_path, headers=g_hdr, json={"otp_code": usd_booking["customer_otp"]}
+        )
+        self.assertEqual(verified_arrival.status_code, 200)
+        self.assertEqual(verified_arrival.json()["status"], "ARRIVED")
+        self.assertIsNone(verified_arrival.json()["customer_otp"])
 
         # Book Temple Sankalp in INR -> routes to Razorpay
         inr_booking = self.client.post(
