@@ -141,7 +141,7 @@ class TestGlobalPlatformEndToEnd(unittest.TestCase):
         # Server-side admin promotion (never via public register API)
         admin_reg = self.client.post(
             "/v1/auth/register",
-            json={"email": "ops@astroai.global", "full_name": "Ops Admin", "password": "Password123!"},
+            json={"email": "ops@astroai.global", "full_name": "Ops Admin", "password": "Password123!", "preferred_timezone": "Asia/Kolkata"},
         )
         AuthService(Database(self._tmp.name)).promote_to_admin("ops@astroai.global")
         admin_login = self.client.post(
@@ -152,7 +152,7 @@ class TestGlobalPlatformEndToEnd(unittest.TestCase):
         # Global Guruji onboarding (London) + Admin KYC verification
         g_user = self.client.post(
             "/v1/auth/register",
-            json={"email": "priest.uk@astroai.global", "full_name": "Pandit Sharma", "password": "Password123!"},
+            json={"email": "priest.uk@astroai.global", "full_name": "Pandit Sharma", "password": "Password123!", "preferred_timezone": "Europe/London"},
         ).json()
         g_hdr = {"Authorization": f"Bearer {g_user['access_token']}"}
         guru = self.client.post(
@@ -375,7 +375,7 @@ class TestNovelEngines(unittest.TestCase):
         self.assertEqual(len(por.merkle_root_sha256), 64)
         self.assertEqual(por.verification_status, "UNVERIFIED_MANIFEST")
 
-    def test_decision_window_simulator_and_btr(self) -> None:
+    def test_unvalidated_muhurat_and_rectification_are_not_available(self) -> None:
         from astro_ai.novel_engine import (
             BirthTimeRectificationRequest,
             DecisionWindowRequest,
@@ -386,28 +386,25 @@ class TestNovelEngines(unittest.TestCase):
         chart = generate_chart(
             ChartRequest(birth_date="1994-06-15", birth_time="09:15", latitude=40.71, longitude=-74.00, timezone="America/New_York")
         )
-        dw = simulate_decision_windows(
-            DecisionWindowRequest(event_type="business_launch", start_date="2026-12-24", days=14, birth_chart=chart)
-        )
-        self.assertEqual(len(dw.top_windows), 3)
-        self.assertGreaterEqual(dw.top_windows[0].score, dw.top_windows[1].score)
-
-        btr = rectify_birth_time(
-            BirthTimeRectificationRequest(
-                birth_date="1994-06-15",
-                window_start_hhmm="07:00",
-                window_end_hhmm="11:00",
-                latitude=40.71,
-                longitude=-74.00,
-                timezone="America/New_York",
-                milestones=[
-                    LifeMilestone(category="career", year=2021),
-                    LifeMilestone(category="relocation", year=2023),
-                ],
+        with self.assertRaises(NotImplementedError):
+            simulate_decision_windows(
+                DecisionWindowRequest(event_type="business_launch", start_date="2026-12-24", days=14, birth_chart=chart)
             )
-        )
-        self.assertGreaterEqual(btr.confidence_score, 0.55)
-        self.assertGreaterEqual(len(btr.candidates), 1)
+        with self.assertRaises(NotImplementedError):
+            rectify_birth_time(
+                BirthTimeRectificationRequest(
+                    birth_date="1994-06-15",
+                    window_start_hhmm="07:00",
+                    window_end_hhmm="11:00",
+                    latitude=40.71,
+                    longitude=-74.00,
+                    timezone="America/New_York",
+                    milestones=[
+                        LifeMilestone(category="career", year=2021),
+                        LifeMilestone(category="relocation", year=2023),
+                    ],
+                )
+            )
 
 
 class TestSecurityAuthorizationHardening(unittest.TestCase):
@@ -433,7 +430,7 @@ class TestSecurityAuthorizationHardening(unittest.TestCase):
     def _register(self, email: str) -> dict:
         response = self.client.post(
             "/v1/auth/register",
-            json={"email": email, "full_name": "Test User", "password": "Password123!"},
+            json={"email": email, "full_name": "Test User", "password": "Password123!", "preferred_timezone": "Asia/Kolkata"},
         )
         self.assertEqual(response.status_code, 200)
         return response.json()
@@ -445,7 +442,7 @@ class TestSecurityAuthorizationHardening(unittest.TestCase):
             client = TestClient(app)
             response = client.post(
                 "/v1/auth/register",
-                json={"email": "ops@example.com", "full_name": "Unverified", "password": "Password123!"},
+                json={"email": "ops@example.com", "full_name": "Unverified", "password": "Password123!", "preferred_timezone": "Asia/Kolkata"},
             )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["user"]["role"], "seeker")
@@ -571,7 +568,7 @@ class TestPaymentWebhookReconciliation(unittest.TestCase):
         self.client = TestClient(create_app(db_path=self._tmp.name))
         registered = self.client.post(
             "/v1/auth/register",
-            json={"email": "webhook-owner@example.com", "full_name": "Webhook Owner", "password": "Password123!"},
+            json={"email": "webhook-owner@example.com", "full_name": "Webhook Owner", "password": "Password123!", "preferred_timezone": "Asia/Kolkata"},
         ).json()
         self.headers = {"Authorization": f"Bearer {registered['access_token']}"}
         self.gateway = PaymentGateway(Database(self._tmp.name))
