@@ -87,9 +87,6 @@ resource acaSubnet 'Microsoft.Network/virtualNetworks/subnets@2024-05-01' = {
         name: 'Microsoft.App-environments'
         properties: {
           serviceName: 'Microsoft.App/environments'
-          actions: [
-            'Microsoft.Network/virtualNetworks/subnets/join/action'
-          ]
         }
       }
     ]
@@ -260,7 +257,7 @@ resource appIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-3
 }
 
 resource keyVaultSecretsRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  name: guid(keyVault.id, appIdentity.properties.principalId, keyVaultSecretsUserRoleId)
+  name: guid(keyVault.id, appIdentity.id, keyVaultSecretsUserRoleId)
   scope: keyVault
   properties: {
     roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', keyVaultSecretsUserRoleId)
