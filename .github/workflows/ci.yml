@@ -7,11 +7,7 @@ concurrency:
 on:
   push:
     branches:
-      - "phase0/**"
-      - "feature/**"
-      - "fix/**"
-      - "infra/**"
-      - "main"
+      - main
   pull_request:
     branches:
       - main
