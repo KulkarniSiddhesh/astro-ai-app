@@ -18,17 +18,45 @@ class PaymentProvider(str, Enum):
     RAZORPAY = "razorpay"
 
 
-# Baseline FX rates relative to 1 USD (override via live FX feed in production)
-FX_RATES_FROM_USD: dict[str, float] = {
-    "USD": 1.0,
-    "INR": 84.0,
-    "GBP": 0.79,
-    "EUR": 0.92,
-    "CAD": 1.38,
-    "AUD": 1.52,
-    "SGD": 1.34,
-    "AED": 3.67,
-}
+# Rates are refreshed from the free Frankfurter reference-rate API. Never
+# silently price a transaction using a baked-in or indefinitely stale rate.
+FX_RATES_FROM_USD: dict[str, float] = {"USD": 1.0}
+_FX_RATES_UPDATED_AT = 0.0
+_FX_RATES_LOCK = __import__("threading").Lock()
+_FX_SUPPORTED_CURRENCIES = {"INR", "GBP", "EUR", "CAD", "AUD", "SGD"}
+
+
+def get_fx_rates() -> dict[str, float]:
+    global _FX_RATES_UPDATED_AT
+    now = time.monotonic()
+    with _FX_RATES_LOCK:
+        if now - _FX_RATES_UPDATED_AT < 3600 and len(FX_RATES_FROM_USD) > 1:
+            return dict(FX_RATES_FROM_USD)
+        try:
+            response = httpx.get(
+                "https://api.frankfurter.dev/v1/latest",
+                params={"base": "USD"},
+                headers={"User-Agent": "AstroAI-Global/2.0 (currency reference rates)"},
+                timeout=5.0,
+            )
+            response.raise_for_status()
+            payload = response.json()
+            source_rates = payload.get("rates") or {}
+            refreshed = {"USD": 1.0}
+            for currency in _FX_SUPPORTED_CURRENCIES:
+                value = source_rates.get(currency)
+                if isinstance(value, (int, float)) and value > 0:
+                    refreshed[currency] = float(value)
+            if len(refreshed) < 2:
+                raise ValueError("FX provider returned no supported reference rates.")
+            FX_RATES_FROM_USD.clear()
+            FX_RATES_FROM_USD.update(refreshed)
+            _FX_RATES_UPDATED_AT = now
+        except (httpx.HTTPError, ValueError, TypeError) as exc:
+            if len(FX_RATES_FROM_USD) > 1 and now - _FX_RATES_UPDATED_AT < 259200:
+                return dict(FX_RATES_FROM_USD)
+            raise RuntimeError("Live reference exchange rates are unavailable. Only USD pricing is currently available.") from exc
+        return dict(FX_RATES_FROM_USD)
 
 CURRENCY_SYMBOLS: dict[str, str] = {
     "USD": "$",
@@ -44,16 +72,18 @@ CURRENCY_SYMBOLS: dict[str, str] = {
 
 def select_provider(currency: str) -> PaymentProvider:
     cur = currency.upper()
-    if cur not in FX_RATES_FROM_USD:
+    rates = get_fx_rates()
+    if cur not in rates:
         raise ValueError(f"Unsupported currency: {cur}")
     return PaymentProvider.RAZORPAY if cur == "INR" else PaymentProvider.STRIPE
 
 
 def convert_usd_to_minor(amount_usd: float, currency: str) -> int:
     cur = currency.upper()
-    if cur not in FX_RATES_FROM_USD:
+    rates = get_fx_rates()
+    if cur not in rates:
         raise ValueError(f"Unsupported currency: {cur}")
-    converted = amount_usd * FX_RATES_FROM_USD[cur]
+    converted = amount_usd * rates[cur]
     return int(round(converted * 100))
 
 
