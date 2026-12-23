@@ -539,6 +539,8 @@
     }
 
     async function computeChartAndConsensus() {
+      currentChart = null;
+      currentChartRequest = null;
       const city = selectedLocations['birth-city'];
       const birthDate = document.getElementById('birth-date').value;
       const birthTime = document.getElementById('birth-time').value;
@@ -711,6 +713,12 @@
     document.getElementById('btn-close-auth').addEventListener('click', () => hideModal('auth-modal'));
     document.getElementById('btn-compute-both').addEventListener('click', computeChartAndConsensus);
     document.getElementById('chart-tradition').addEventListener('change', computeChartAndConsensus);
+    ['birth-date', 'birth-time', 'birth-city'].forEach(id => {
+      document.getElementById(id).addEventListener('input', () => {
+        currentChart = null;
+        currentChartRequest = null;
+      });
+    });
 
     async function doAuth(ep) {
       try {
