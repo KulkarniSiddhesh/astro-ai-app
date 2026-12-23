@@ -88,4 +88,4 @@ The existing suite is a baseline, not evidence of 100% coverage or production se
 4. Validate astrology calculations against licensed/approved ephemeris datasets.
 5. Complete PWA, accessibility, localization, observability, backup/restore and regional compliance work.
 
-See [AI safety and privacy controls](docs/ai-safety-and-privacy.md), [Astrology engine conventions](docs/astrology-engine.md) and [Phase 0 architecture assessment (PR #2)](https://github.com/KulkarniSiddhesh/astro-ai-app/pull/2) for calculation policy and the baseline production blockers.
+See [SQLite-to-PostgreSQL migration runbook](docs/sqlite-to-postgres.md), [AI safety and privacy controls](docs/ai-safety-and-privacy.md), [Astrology engine conventions](docs/astrology-engine.md) and [Phase 0 architecture assessment (PR #2)](https://github.com/KulkarniSiddhesh/astro-ai-app/pull/2) for calculation policy and the baseline production blockers.
