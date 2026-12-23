@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 from enum import Enum
+from importlib.metadata import version as package_version
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import xalen
@@ -250,7 +251,7 @@ def generate_chart(req: ChartRequest) -> AstrologyChart:
         planets=planets,
         houses=house_signs,
         daily_panchang=daily_panchang,
-        calculation_engine=f"XALEN Ephemeris {xalen.__version__}",
+        calculation_engine=f"XALEN Ephemeris {package_version('xalen')}",
         calculation_disclaimer=(
             "Planetary positions use XALEN's published analytical ephemeris. "
             "Panchang is calculated for the birth timestamp; sunrise-based local-day "
