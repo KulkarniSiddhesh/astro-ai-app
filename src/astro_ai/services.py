@@ -211,8 +211,9 @@ class BirthProfileService:
 class PrivacyService:
     """GDPR / India DPDP Act 2023 one-click export and account erasure."""
 
-    def __init__(self, db: Database) -> None:
+    def __init__(self, db: Database, vault: PIIVault) -> None:
         self._db = db
+        self._vault = vault
 
     def export_user_data(self, user_id: str) -> dict:
         with self._db.connection() as conn:
@@ -222,11 +223,36 @@ class PrivacyService:
             ).fetchone()
             if not user:
                 raise KeyError("User not found")
-            bookings = [dict(r) for r in conn.execute("SELECT * FROM bookings WHERE user_id = ?", (user_id,)).fetchall()]
+            bookings = [dict(r) for r in conn.execute(
+                """SELECT booking_id, user_id, puja_id, puja_name, delivery_mode, guruji_id,
+                          guruji_name, temple_location, meeting_url, distance_km, eta_minutes,
+                          address, include_samagri, currency, total_amount_minor, payment_provider,
+                          scheduled_at_utc, status, payment_status, provider_order_id,
+                          provider_payment_id, created_at FROM bookings WHERE user_id = ?""",
+                (user_id,),
+            ).fetchall()]
             predictions = [dict(r) for r in conn.execute("SELECT * FROM predictions WHERE user_id = ?", (user_id,)).fetchall()]
             habits = [dict(r) for r in conn.execute("SELECT * FROM habits WHERE user_id = ?", (user_id,)).fetchall()]
+            profiles = conn.execute(
+                "SELECT profile_id, label, encrypted_pii, timezone, tradition, created_at FROM birth_profiles WHERE user_id = ?",
+                (user_id,),
+            ).fetchall()
+            guruji = conn.execute("SELECT * FROM gurujis WHERE user_id = ?", (user_id,)).fetchone()
+        birth_profiles = [
+            {
+                "profile_id": row["profile_id"],
+                "label": row["label"],
+                "birth_data": self._vault.decrypt_pii(row["encrypted_pii"], user_id).model_dump(),
+                "timezone": row["timezone"],
+                "tradition": row["tradition"],
+                "created_at": row["created_at"],
+            }
+            for row in profiles
+        ]
         return {
             "user": dict(user),
+            "birth_profiles": birth_profiles,
+            "guruji_profile": dict(guruji) if guruji else None,
             "bookings": bookings,
             "predictions": predictions,
             "habits": habits,
