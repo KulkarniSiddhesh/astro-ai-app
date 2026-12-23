@@ -189,7 +189,7 @@ def generate_proof_of_ritual(req: ProofOfRitualRequest) -> ProofOfRitualCertific
         timestamp_utc=ts,
         merkle_root_sha256=root,
         leaves=leaves,
-        verification_status="TAMPER_EVIDENT_SIGNED",
+        verification_status="UNVERIFIED_MANIFEST",
     )
 
 
