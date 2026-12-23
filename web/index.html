@@ -28,7 +28,7 @@
         <div class="w-9 h-9 rounded-xl bg-indigo-900 text-amber-300 flex items-center justify-center font-bold text-lg shadow-sm">ॐ</div>
         <div>
           <span class="block text-base font-bold text-slate-900 leading-tight">AstroAI Global</span>
-          <span class="block text-[11px] text-slate-500">Calm Clarity • Verified Pujas</span>
+          <span class="block text-[11px] text-slate-500">Calm Clarity • Global Astrology</span>
         </div>
       </button>
 
@@ -296,7 +296,7 @@
     <section id="view-pujas" class="hidden space-y-5 fade-in">
       <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 class="text-lg font-bold text-slate-900">Book a Verified Puja or E-Puja</h2>
+          <h2 class="text-lg font-bold text-slate-900">Explore Puja & E-Puja options</h2>
           <p class="text-xs text-slate-500 mt-0.5">Choose In-Person Guruji, Live Video E-Puja (worldwide), or Temple Sankalp with cryptographic Proof-of-Ritual.</p>
         </div>
         <div class="flex flex-wrap gap-2">
@@ -316,6 +316,7 @@
         </div>
       </div>
 
+      <p id="catalog-pilot-notice" class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">Catalogue preview. Booking is paused in the public beta while provider verification, scheduling, notifications and live payment operations are completed.</p>
       <div id="catalog-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
     </section>
 
@@ -385,7 +386,7 @@
     <!-- SECONDARY: GURUJI PARTNER & ADMIN KYC VIEW -->
     <section id="view-partner" class="hidden max-w-3xl mx-auto space-y-6 fade-in">
       <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
-        <h2 class="text-lg font-bold text-slate-900">Register as a Verified Guruji Partner</h2>
+        <h2 class="text-lg font-bold text-slate-900">Apply to become a Guruji partner (KYC required)</h2>
         <p class="text-xs text-slate-500">Perform In-Person ceremonies in your city and Live Video E-Pujas for families worldwide.</p>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <input id="g-name" aria-label="Guruji full name" type="text" placeholder="Full Name" class="rounded-xl border border-slate-300 px-3 py-2 text-sm" />
@@ -413,6 +414,7 @@
     let currentChartRequest = null;
     let catalogCache = [];
     let activeBookingPuja = null;
+    let marketplaceBookingEnabled = false;
 
     const detectedTz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
     document.getElementById('detected-tz-badge').textContent = `Local timezone detected: ${detectedTz}`;
@@ -446,6 +448,16 @@
         }).format(minor / 100);
       } catch {
         return cur + ' ' + (minor / 100).toFixed(2);
+      }
+    }
+
+    async function loadFeatures() {
+      try {
+        const features = await apiFetch('/v1/config/features');
+        marketplaceBookingEnabled = features.marketplace_booking_enabled === true;
+        document.getElementById('catalog-pilot-notice').classList.toggle('hidden', marketplaceBookingEnabled);
+      } catch {
+        marketplaceBookingEnabled = false;
       }
     }
 
@@ -615,7 +627,9 @@
               <p class="text-base font-bold text-slate-900">${fmtMoney(p.display_base_minor, p.display_currency)}</p>
               <p class="text-[11px] text-slate-500">${p.duration_minutes} min • ${p.display_currency === 'INR' ? 'Razorpay' : 'Stripe'}</p>
             </div>
-            <button type="button" data-pid="${escapeHtml(p.puja_id)}" class="open-book-btn px-3.5 py-1.5 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-white text-xs font-semibold">Select →</button>
+            ${marketplaceBookingEnabled
+              ? `<button type="button" data-pid="${escapeHtml(p.puja_id)}" class="open-book-btn px-3.5 py-1.5 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-white text-xs font-semibold">Select →</button>`
+              : `<span class="text-[10px] font-semibold text-amber-800">Preview only</span>`}
           </div>
         </div>
       `).join('');
@@ -961,7 +975,7 @@
     });
 
     initializeLocationSearch();
-    loadCurrencies().then(loadCatalog);
+    Promise.all([loadCurrencies(), loadFeatures()]).then(loadCatalog);
   
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
       window.addEventListener('load', () => {
