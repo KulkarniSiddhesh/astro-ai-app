@@ -101,6 +101,20 @@ class TestGlobalLocationSearch(unittest.TestCase):
             with self.assertRaises(ValueError):
                 payments.select_provider("JPY")
 
+    def test_timezone_resolution_covers_multiple_regions(self):
+        from timezonefinder import TimezoneFinder
+
+        finder = TimezoneFinder()
+        samples = [
+            (18.5204, 73.8567, "Asia/Kolkata"),
+            (51.5074, -0.1278, "Europe/London"),
+            (40.7128, -74.0060, "America/New_York"),
+            (-33.8688, 151.2093, "Australia/Sydney"),
+        ]
+        for latitude, longitude, expected in samples:
+            with self.subTest(expected=expected):
+                self.assertEqual(finder.timezone_at(lat=latitude, lng=longitude), expected)
+
 
 if __name__ == "__main__":
     unittest.main()
