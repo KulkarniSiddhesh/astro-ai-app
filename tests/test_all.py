@@ -515,14 +515,18 @@ class TestSecurityAuthorizationHardening(unittest.TestCase):
 
 
 class TestProductionPaymentSafety(unittest.TestCase):
-    def test_production_requires_real_provider_secrets(self) -> None:
+    def test_production_requires_secrets_only_when_live_payments_are_enabled(self) -> None:
         from unittest.mock import patch
         with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as tmp:
             db_path = tmp.name
         try:
-            with patch.dict(os.environ, {"ENV": "production"}, clear=True):
+            with patch.dict(os.environ, {"ENV": "production", "RAZORPAY_LIVE_API": "1"}, clear=True):
                 with self.assertRaises(RuntimeError):
                     PaymentGateway(Database(db_path))
+            with patch.dict(os.environ, {"ENV": "production", "RAZORPAY_LIVE_API": "0", "STRIPE_LIVE_API": "0"}, clear=True):
+                gateway = PaymentGateway(Database(db_path))
+                self.assertFalse(gateway.razorpay_key_id)
+                self.assertFalse(gateway.stripe_publishable_key)
         finally:
             if os.path.exists(db_path):
                 os.remove(db_path)
