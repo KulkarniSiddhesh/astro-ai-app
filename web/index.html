@@ -501,7 +501,7 @@
           <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
             <p class="font-bold text-slate-900">${escapeHtml(p.planet)}</p>
             <p class="text-indigo-900 font-semibold">${escapeHtml(p.sign)} ${escapeHtml(p.degree_in_sign)}°</p>
-            <p class="text-[11px] text-slate-500">House ${p.house}</p>
+            <p class="text-[11px] text-slate-500">House ${p.house}${p.retrograde ? ' • Retrograde' : ''}</p>
           </div>
         `).join('');
         toast(`Profile computed for ${city.city}`);
