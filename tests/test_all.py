@@ -194,7 +194,7 @@ class TestGlobalPlatformEndToEnd(unittest.TestCase):
             },
         ).json()
         self.assertEqual(usd_booking["payment_provider"], "stripe")
-        self.assertIn("https://epuja.astroai.global/live/", usd_booking["meeting_url"])
+        self.assertIsNone(usd_booking["meeting_url"])
         self.assertRegex(usd_booking["customer_otp"], r"^\d{6}$")
         otp_path = f"/v1/guruji/bookings/{usd_booking['booking_id']}/verify-otp"
         db = Database(self._tmp.name)
@@ -253,6 +253,7 @@ class TestGlobalPlatformEndToEnd(unittest.TestCase):
                 "delivery_mode": "TEMPLE_SANKALP",
                 "currency": "INR",
                 "address": "Global Sankalp",
+                "temple_location": "Kashi Vishwanath",
             },
         ).json()
         self.assertEqual(inr_booking["payment_provider"], "razorpay")
@@ -372,7 +373,7 @@ class TestNovelEngines(unittest.TestCase):
             )
         )
         self.assertEqual(len(por.merkle_root_sha256), 64)
-        self.assertEqual(por.verification_status, "TAMPER_EVIDENT_SIGNED")
+        self.assertEqual(por.verification_status, "UNVERIFIED_MANIFEST")
 
     def test_decision_window_simulator_and_btr(self) -> None:
         from astro_ai.novel_engine import (
@@ -463,6 +464,7 @@ class TestSecurityAuthorizationHardening(unittest.TestCase):
                 "delivery_mode": "TEMPLE_SANKALP",
                 "currency": "INR",
                 "address": "Test address",
+                "temple_location": "Kashi Vishwanath",
             },
         )
         self.assertEqual(booking_response.status_code, 200)
@@ -572,6 +574,7 @@ class TestPaymentWebhookReconciliation(unittest.TestCase):
                 "delivery_mode": "TEMPLE_SANKALP",
                 "currency": currency,
                 "address": "Webhook test",
+                "temple_location": "Kashi Vishwanath",
             },
         ).json()
         order = self.client.post(
