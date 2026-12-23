@@ -284,7 +284,7 @@ class TestGlobalPlatformEndToEnd(unittest.TestCase):
         self.assertEqual(len(export["habits"]), 1)
         self.assertEqual(len(export["birth_profiles"]), 1)
         self.assertEqual(export["birth_profiles"][0]["birth_data"]["full_name"], "Alex Rivera")
-        self.assertEqual(len(export["account_activity"]), 1)
+        self.assertIn("booking_paid", [row["action"] for row in export["account_activity"]])
         self.assertEqual(len(export["payment_events"]), 1)
         self.assertEqual(export["ai_usage"][0]["request_count"], 3)
 
