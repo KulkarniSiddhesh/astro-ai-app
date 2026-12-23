@@ -1,0 +1,17 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "location": { "value": "centralindia" },
+    "environmentName": { "value": "staging" },
+    "containerImage": { "value": "ghcr.io/REPLACE_OWNER/astro-ai-app:REPLACE_TAG" },
+    "registryServer": { "value": "ghcr.io" },
+    "registryUsername": { "value": "REPLACE_GITHUB_USERNAME" },
+    "dbAdminLogin": { "value": "astroadmin" },
+    "databaseName": { "value": "astro_ai" },
+    "postgresSkuName": { "value": "Standard_B2ms" },
+    "postgresStorageGb": { "value": 32 },
+    "minReplicas": { "value": 1 },
+    "maxReplicas": { "value": 3 }
+  }
+}

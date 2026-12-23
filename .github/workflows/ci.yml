@@ -6,6 +6,7 @@ on:
       - "phase0/**"
       - "feature/**"
       - "fix/**"
+      - "infra/**"
   pull_request:
     branches:
       - main
@@ -57,6 +58,11 @@ jobs:
 
       - name: Build production container
         run: docker build --tag astroai-ci:latest .
+
+      - name: Validate Azure Bicep infrastructure
+        run: |
+          az bicep install
+          az bicep build --file infra/azure/main.bicep
 
       - name: Run test suite
         env:
