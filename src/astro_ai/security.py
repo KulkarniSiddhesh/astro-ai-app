@@ -24,6 +24,8 @@ class PIIVault:
         elif env_key:
             self._key = base64.urlsafe_b64decode(env_key.encode("ascii"))
         else:
+            if os.environ.get("ENV", "development").lower() == "production":
+                raise RuntimeError("PII_MASTER_KEY_B64 must be configured in production.")
             self._key = AESGCM.generate_key(bit_length=256)
         if len(self._key) != 32:
             raise ValueError("Master key must be 256 bits (32 bytes).")
