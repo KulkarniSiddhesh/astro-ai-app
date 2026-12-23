@@ -1,6 +1,11 @@
 const { test, expect } = require("@playwright/test");
 const AxeBuilder = require("@axe-core/playwright").default;
 
+test.beforeEach(async ({ page }) => {
+  await page.route("https://js.stripe.com/**", (route) => route.abort());
+  await page.route("https://checkout.razorpay.com/**", (route) => route.abort());
+});
+
 test("homepage has no serious or critical WCAG 2.2 AA violations", async ({ page }) => {
   await page.goto("/", { waitUntil: "domcontentloaded" });
   await expect(page).toHaveTitle(/AstroAI Global/i);
