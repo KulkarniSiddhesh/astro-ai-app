@@ -214,6 +214,14 @@
                 <label for="birth-city" class="block text-[11px] font-semibold text-slate-600">Birth City (auto-sets timezone & coordinates)</label>
                 <select id="birth-city" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs bg-white"></select>
               </div>
+              <div class="col-span-2">
+                <label for="birth-fold" class="block text-[11px] font-semibold text-slate-600">Repeated local time during daylight-saving change (only if applicable)</label>
+                <select id="birth-fold" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs bg-white">
+                  <option value="">Automatic (normal times)</option>
+                  <option value="0">First occurrence of repeated time</option>
+                  <option value="1">Second occurrence of repeated time</option>
+                </select>
+              </div>
             </div>
             <button id="btn-compute-both" type="button" class="w-full py-2.5 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-white text-xs font-semibold shadow-sm transition">
               Generate Vedic + Western Insights
@@ -468,7 +476,8 @@
         latitude: city.lat,
         longitude: city.lon,
         timezone: city.tz,
-        tradition: document.getElementById('chart-tradition').value
+        tradition: document.getElementById('chart-tradition').value,
+        fold: document.getElementById('birth-fold').value === '' ? null : Number(document.getElementById('birth-fold').value)
       };
       try {
         const [chart, consensus] = await Promise.all([
