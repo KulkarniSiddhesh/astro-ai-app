@@ -285,7 +285,7 @@
           </div>
 
           <div class="flex gap-2 pt-3 border-t border-slate-100">
-            <input id="chat-input" type="text" placeholder="Ask about career timing, relationships, or a Puja Muhurat..." class="flex-1 rounded-xl border border-slate-300 px-3.5 py-2.5 text-xs sm:text-sm focus:ring-2 focus:ring-indigo-600 focus:outline-none" />
+            <input id="chat-input" aria-label="Ask the astrology companion a question" type="text" placeholder="Ask about career timing, relationships, or a Puja Muhurat..." class="flex-1 rounded-xl border border-slate-300 px-3.5 py-2.5 text-xs sm:text-sm focus:ring-2 focus:ring-indigo-600 focus:outline-none" />
             <button id="btn-ask-ai" type="button" class="px-4 py-2.5 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-white text-xs sm:text-sm font-semibold">Ask</button>
           </div>
         </div>
@@ -300,13 +300,13 @@
           <p class="text-xs text-slate-500 mt-0.5">Choose In-Person Guruji, Live Video E-Puja (worldwide), or Temple Sankalp with cryptographic Proof-of-Ritual.</p>
         </div>
         <div class="flex flex-wrap gap-2">
-          <select id="filter-mode" class="rounded-xl border border-slate-300 px-3 py-2 text-xs font-medium bg-white">
+          <select id="filter-mode" aria-label="Filter pujas by delivery mode" class="rounded-xl border border-slate-300 px-3 py-2 text-xs font-medium bg-white">
             <option value="">All Delivery Modes</option>
             <option value="LIVE_VIDEO_EPUJA">Live Video E-Puja</option>
             <option value="TEMPLE_SANKALP">Temple Sankalp</option>
             <option value="IN_PERSON">In-Person Guruji</option>
           </select>
-          <select id="filter-category" class="rounded-xl border border-slate-300 px-3 py-2 text-xs font-medium bg-white">
+          <select id="filter-category" aria-label="Filter pujas by category" class="rounded-xl border border-slate-300 px-3 py-2 text-xs font-medium bg-white">
             <option value="">All 18 Ceremonies</option>
             <option value="Home & Property">Home & Property</option>
             <option value="Family & Milestones">Family & Milestones</option>
@@ -327,7 +327,7 @@
             <h2 class="text-base font-bold text-slate-900">9-Planet Positions & House Breakdown</h2>
             <p class="text-xs text-slate-500">Switch between Vedic Sidereal (Lahiri) and Western Tropical anytime.</p>
           </div>
-          <select id="chart-tradition" class="rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold bg-white">
+          <select id="chart-tradition" aria-label="Choose astrology tradition" class="rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold bg-white">
             <option value="vedic">Vedic Sidereal (Lahiri)</option>
             <option value="western">Western Tropical</option>
           </select>
@@ -343,8 +343,8 @@
         <h2 class="text-base font-bold text-slate-900">21 / 40-Day Remedy & Habit Tracker</h2>
         <p class="text-xs text-slate-500">Calm daily practices linked to your active planetary cycle.</p>
         <div class="flex gap-2">
-          <input id="habit-title" type="text" placeholder="E.g., 10-min morning breathwork" class="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm" />
-          <select id="habit-days" class="rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white">
+          <input id="habit-title" aria-label="New habit title" type="text" placeholder="E.g., 10-min morning breathwork" class="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          <select id="habit-days" aria-label="Habit duration" class="rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white">
             <option value="21">21d</option>
             <option value="40">40d</option>
           </select>
@@ -363,11 +363,11 @@
         </div>
         <div class="grid grid-cols-2 gap-3">
           <div>
-            <label class="block text-[11px] font-semibold text-slate-600">Accurate Outcomes</label>
+            <label for="bayes-hits" class="block text-[11px] font-semibold text-slate-600">Accurate Outcomes</label>
             <input id="bayes-hits" type="number" min="0" value="8" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
           </div>
           <div>
-            <label class="block text-[11px] font-semibold text-slate-600">Missed Outcomes</label>
+            <label for="bayes-misses" class="block text-[11px] font-semibold text-slate-600">Missed Outcomes</label>
             <input id="bayes-misses" type="number" min="0" value="2" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
           </div>
         </div>
@@ -388,11 +388,11 @@
         <h2 class="text-lg font-bold text-slate-900">Register as a Verified Guruji Partner</h2>
         <p class="text-xs text-slate-500">Perform In-Person ceremonies in your city and Live Video E-Pujas for families worldwide.</p>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <input id="g-name" type="text" placeholder="Full Name" class="rounded-xl border border-slate-300 px-3 py-2 text-sm" />
-          <input id="g-phone" type="text" placeholder="Phone (with country code)" class="rounded-xl border border-slate-300 px-3 py-2 text-sm" />
-          <select id="g-city" class="rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white"></select>
-          <input id="g-cert" type="text" placeholder="Vedic Certification / Pathshala ID" class="rounded-xl border border-slate-300 px-3 py-2 text-sm" />
-          <input id="g-langs" type="text" value="English, Hindi, Sanskrit" placeholder="Languages (comma separated)" class="sm:col-span-2 rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          <input id="g-name" aria-label="Guruji full name" type="text" placeholder="Full Name" class="rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          <input id="g-phone" aria-label="Guruji phone number with country code" type="text" placeholder="Phone (with country code)" class="rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          <select id="g-city" aria-label="Guruji city" class="rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white"></select>
+          <input id="g-cert" aria-label="Vedic certification or Pathshala ID" type="text" placeholder="Vedic Certification / Pathshala ID" class="rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          <input id="g-langs" aria-label="Languages spoken" type="text" value="English, Hindi, Sanskrit" placeholder="Languages (comma separated)" class="sm:col-span-2 rounded-xl border border-slate-300 px-3 py-2 text-sm" />
         </div>
         <label class="flex items-center gap-2 text-xs font-medium text-slate-700">
           <input id="g-video" type="checkbox" checked class="w-4 h-4 accent-indigo-900" />
