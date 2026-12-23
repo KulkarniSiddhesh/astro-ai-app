@@ -359,3 +359,16 @@ class PaymentGateway:
             "booking_id": row["booking_id"],
             "event_id": event_id,
         }
+
+
+    def get_payment_status(self, booking_id: str, user_id: str) -> dict[str, str]:
+        with self._db.connection() as conn:
+            row = conn.execute(
+                "SELECT booking_id, user_id, payment_status FROM bookings WHERE booking_id = ?",
+                (booking_id,),
+            ).fetchone()
+        if not row:
+            raise KeyError("Booking not found.")
+        if row["user_id"] != user_id:
+            raise PermissionError("Cannot view payment status for another user's booking.")
+        return {"booking_id": booking_id, "payment_status": row["payment_status"]}
