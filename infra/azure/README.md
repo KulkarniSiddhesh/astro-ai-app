@@ -15,7 +15,7 @@ This Bicep template provisions a **single-region staging baseline**:
 1. Build and publish the application container to GHCR. The image must include the Alembic migrations and the runtime starts with `alembic upgrade head`.
 2. Create an Azure resource group in the selected region.
 3. Create a GHCR read-only package token for the Container Apps registry pull.
-4. Generate a high-entropy JWT secret and a persistent 32-byte PII key encoded as URL-safe Base64.
+4. Generate separate high-entropy JWT and booking OTP HMAC secrets, plus a persistent 32-byte PII key encoded as URL-safe Base64.
 5. Choose a unique PostgreSQL admin password.
 6. Review quotas and regional availability for Container Apps, PostgreSQL Flexible Server, private endpoints and private DNS.
 
