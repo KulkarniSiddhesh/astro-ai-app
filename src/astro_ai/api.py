@@ -136,6 +136,11 @@ def create_app(db_path: str | None = None) -> FastAPI:
 
     @application.get("/healthz")
     def healthz() -> dict[str, str]:
+        try:
+            with db.connection() as conn:
+                conn.execute("SELECT 1")
+        except Exception as exc:
+            raise HTTPException(status_code=503, detail="Database readiness check failed") from exc
         return {"status": "ok", "version": "2.0.0"}
 
     @application.get("/v1/config/currencies")
