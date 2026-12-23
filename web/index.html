@@ -207,15 +207,15 @@
             <div class="grid grid-cols-2 gap-2.5">
               <div>
                 <label for="birth-date" class="block text-[11px] font-semibold text-slate-600">Birth Date</label>
-                <input id="birth-date" type="date" autocomplete="bday" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+                <input id="birth-date" type="date" required autocomplete="bday" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs" />
               </div>
               <div>
                 <label for="birth-time" class="block text-[11px] font-semibold text-slate-600">Birth Time</label>
-                <input id="birth-time" type="time" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+                <input id="birth-time" type="time" required class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs" />
               </div>
               <div class="col-span-2">
                 <label for="birth-city" class="block text-[11px] font-semibold text-slate-600">Birth City (auto-sets timezone & coordinates)</label>
-                <div class="relative"><input id="birth-city" type="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="birth-city-results" autocomplete="off" placeholder="Search any city worldwide" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs bg-white" /><div id="birth-city-results" role="listbox" class="hidden absolute z-40 mt-1 max-h-56 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-lg"></div></div><p class="text-[10px] text-slate-500 mt-1">Location search by OpenStreetMap contributors.</p>
+                <div class="relative"><input id="birth-city" type="search" required role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="birth-city-results" autocomplete="off" placeholder="Search any city worldwide" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs bg-white" /><div id="birth-city-results" role="listbox" class="hidden absolute z-40 mt-1 max-h-56 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-lg"></div></div><p class="text-[10px] text-slate-500 mt-1">Location search by OpenStreetMap contributors.</p>
               </div>
               <div class="col-span-2">
                 <label for="birth-fold" class="block text-[11px] font-semibold text-slate-600">Repeated local time during daylight-saving change (only if applicable)</label>
@@ -971,5 +971,9 @@
       });
     }
 </script>
+  <footer class="border-t border-slate-200 bg-white px-4 py-4 text-center text-[11px] text-slate-500">
+    Location data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer" class="underline">OpenStreetMap contributors</a>.
+    Search is provided on a best-effort basis.
+  </footer>
 </body>
 </html>
