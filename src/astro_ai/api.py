@@ -3,7 +3,7 @@ from pathlib import Path
 from datetime import datetime, timezone
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse, PlainTextResponse
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse
 from pydantic import BaseModel, Field
 
 from astro_ai.db import Database
@@ -151,6 +151,24 @@ def create_app(db_path: str | None = None) -> FastAPI:
         if web_index.exists():
             return HTMLResponse(content=web_index.read_text(encoding="utf-8"))
         return HTMLResponse(content="<h1>AstroAI Global</h1>", status_code=200)
+
+    web_root = web_index.parent
+
+    @application.get("/manifest.webmanifest")
+    def serve_manifest() -> FileResponse:
+        return FileResponse(web_root / "manifest.webmanifest", media_type="application/manifest+json")
+
+    @application.get("/sw.js")
+    def serve_service_worker() -> FileResponse:
+        return FileResponse(
+            web_root / "sw.js",
+            media_type="application/javascript",
+            headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"},
+        )
+
+    @application.get("/icon.svg")
+    def serve_app_icon() -> FileResponse:
+        return FileResponse(web_root / "icon.svg", media_type="image/svg+xml")
 
     @application.get("/healthz")
     def healthz() -> dict[str, str]:
