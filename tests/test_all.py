@@ -291,7 +291,7 @@ class TestGlobalPlatformEndToEnd(unittest.TestCase):
         checked = self.client.post(f"/v1/habits/{habit['habit_id']}/checkin", headers=seeker_hdr).json()
         self.assertEqual(checked["completed_days"], 1)
 
-        ics_res = self.client.get("/v1/calendar/muhurat.ics")
+        ics_res = self.client.get("/v1/calendar/muhurat.ics", params={"date": "20261224", "start": "0630", "end": "0715"})
         self.assertEqual(ics_res.status_code, 200)
         self.assertIn("BEGIN:VCALENDAR", ics_res.text)
 
