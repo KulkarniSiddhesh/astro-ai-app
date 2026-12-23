@@ -429,6 +429,12 @@
       return data;
     }
 
+    function escapeHtml(value) {
+      return String(value ?? '').replace(/[&<>"']/g, ch => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      })[ch]);
+    }
+
     function fmtMoney(minor, cur) {
       return (SYMBOLS[cur] || cur + ' ') + (minor / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     }
@@ -472,11 +478,11 @@
         document.getElementById('c-sun').textContent = `${consensus.vedic_sun} / ${consensus.western_sun}`;
         document.getElementById('c-moon').textContent = `${consensus.vedic_moon} / ${consensus.western_moon}`;
         const notes = [...consensus.shared_archetypes, ...consensus.divergence_notes];
-        document.getElementById('consensus-notes').innerHTML = notes.map(n => `<p>• ${n}</p>`).join('');
+        document.getElementById('consensus-notes').innerHTML = notes.map(n => `<p>• ${escapeHtml(n)}</p>`).join('');
         document.getElementById('planet-table').innerHTML = chart.planets.map(p => `
           <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
-            <p class="font-bold text-slate-900">${p.planet}</p>
-            <p class="text-indigo-900 font-semibold">${p.sign} ${p.degree_in_sign}°</p>
+            <p class="font-bold text-slate-900">${escapeHtml(p.planet)}</p>
+            <p class="text-indigo-900 font-semibold">${escapeHtml(p.sign)} ${escapeHtml(p.degree_in_sign)}°</p>
             <p class="text-[11px] text-slate-500">House ${p.house}</p>
           </div>
         `).join('');
@@ -498,11 +504,11 @@
       grid.innerHTML = catalogCache.map(p => `
         <div class="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col justify-between gap-3 shadow-sm hover:border-indigo-300 transition">
           <div>
-            <span class="text-[10px] font-bold uppercase tracking-wide text-indigo-800 bg-indigo-50 px-2 py-0.5 rounded">${p.category}</span>
-            <h3 class="text-sm font-bold text-slate-900 mt-2">${p.name}</h3>
-            <p class="text-xs text-slate-600 mt-1">${p.description}</p>
+            <span class="text-[10px] font-bold uppercase tracking-wide text-indigo-800 bg-indigo-50 px-2 py-0.5 rounded">${escapeHtml(p.category)}</span>
+            <h3 class="text-sm font-bold text-slate-900 mt-2">${escapeHtml(p.name)}</h3>
+            <p class="text-xs text-slate-600 mt-1">${escapeHtml(p.description)}</p>
             <div class="flex flex-wrap gap-1 mt-2.5">
-              ${p.supported_modes.map(m => `<span class="text-[10px] bg-slate-100 text-slate-700 px-2 py-0.5 rounded font-medium">${m.replaceAll('_', ' ')}</span>`).join('')}
+              ${p.supported_modes.map(m => `<span class="text-[10px] bg-slate-100 text-slate-700 px-2 py-0.5 rounded font-medium">${escapeHtml(m.replaceAll('_', ' '))}</span>`).join('')}
             </div>
           </div>
           <div class="flex items-center justify-between pt-3 border-t border-slate-100">
@@ -510,7 +516,7 @@
               <p class="text-base font-bold text-slate-900">${fmtMoney(p.display_base_minor, p.display_currency)}</p>
               <p class="text-[11px] text-slate-500">${p.duration_minutes} min • ${p.display_currency === 'INR' ? 'Razorpay' : 'Stripe'}</p>
             </div>
-            <button type="button" data-pid="${p.puja_id}" class="open-book-btn px-3.5 py-1.5 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-white text-xs font-semibold">Select →</button>
+            <button type="button" data-pid="${escapeHtml(p.puja_id)}" class="open-book-btn px-3.5 py-1.5 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-white text-xs font-semibold">Select →</button>
           </div>
         </div>
       `).join('');
@@ -528,9 +534,9 @@
       document.getElementById('bm-title').textContent = p.name;
       document.getElementById('bm-desc').textContent = p.description;
       document.getElementById('bm-mode').innerHTML = p.supported_modes
-        .map(m => `<option value="${m}">${m.replaceAll('_', ' ')}</option>`).join('');
+        .map(m => `<option value="${escapeHtml(m)}">${escapeHtml(m.replaceAll('_', ' '))}</option>`).join('');
       document.getElementById('bm-temple').innerHTML = (p.temple_options || [])
-        .map(t => `<option value="${t}">${t}</option>`).join('');
+        .map(t => `<option value="${t}">${escapeHtml(t)}</option>`).join('');
       document.getElementById('bm-samagri-price').textContent = `Add complete Samagri kit (+${fmtMoney(p.display_samagri_minor, p.display_currency)})`;
       document.getElementById('bm-samagri').checked = false;
       document.getElementById('bm-result').classList.add('hidden');
@@ -590,10 +596,10 @@
       if (!currentChart) await computeChartAndConsensus();
       if (!currentChart || !q.trim()) return;
       const box = document.getElementById('chat-box');
-      box.innerHTML += `<div class="flex justify-end"><div class="bg-indigo-900 text-white rounded-2xl px-4 py-2.5 text-xs max-w-[85%]">${q}</div></div>`;
+      box.innerHTML += `<div class="flex justify-end"><div class="bg-indigo-900 text-white rounded-2xl px-4 py-2.5 text-xs max-w-[85%]">${escapeHtml(q)}</div></div>`;
       try {
         const res = await apiFetch('/v1/ai/ask', { method: 'POST', body: JSON.stringify({ question: q, chart: currentChart }) });
-        box.innerHTML += `<div class="bg-slate-100 text-slate-800 rounded-2xl px-4 py-3 text-xs max-w-[85%]">${res.answer}<p class="text-[10px] text-slate-400 mt-1">Source: ${res.provider}</p></div>`;
+        box.innerHTML += `<div class="bg-slate-100 text-slate-800 rounded-2xl px-4 py-3 text-xs max-w-[85%]">${escapeHtml(res.answer)}<p class="text-[10px] text-slate-400 mt-1">Source: ${escapeHtml(res.provider)}</p></div>`;
         box.scrollTop = box.scrollHeight;
       } catch (err) {
         toast(err.message);
@@ -631,10 +637,10 @@
         });
         const resBox = document.getElementById('bm-result');
         resBox.innerHTML = `
-          <p class="font-bold">Booking Confirmed (${booking.delivery_mode.replaceAll('_', ' ')})</p>
-          <p>Payment Provider: <strong>${order.provider.toUpperCase()}</strong> • Order: <span class="font-mono">${order.order_id}</span></p>
-          <p>Doorstep / Session OTP: <strong class="font-mono">${booking.otp_code}</strong></p>
-          ${booking.meeting_url ? `<p>Live / Proof Link: <span class="font-mono">${booking.meeting_url}</span></p>` : ''}
+          <p class="font-bold">Booking request created (${escapeHtml(booking.delivery_mode.replaceAll('_', ' '))})</p>
+          <p>Payment Provider: <strong>${escapeHtml(order.provider.toUpperCase())}</strong> • Order: <span class="font-mono">${escapeHtml(order.order_id)}</span></p>
+          <p class="text-xs">Payment is pending. This prototype does not yet provide a customer checkout flow.</p>
+          ${booking.meeting_url ? `<p>Live / Proof Link: <span class="font-mono">${escapeHtml(booking.meeting_url)}</span></p>` : ''}
         `;
         resBox.classList.remove('hidden');
         toast('Booking & payment order ready!');
@@ -656,7 +662,7 @@
         const items = await apiFetch('/v1/habits');
         document.getElementById('habit-list').innerHTML = items.map(h => `
           <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
-            <span class="text-xs font-semibold">${h.title}</span>
+            <span class="text-xs font-semibold">${escapeHtml(h.title)}</span>
             <span class="text-xs font-bold text-indigo-900">${h.completed_days} / ${h.target_days} days</span>
           </div>
         `).join('');
@@ -676,7 +682,7 @@
           })
         });
         document.getElementById('bayes-output').innerHTML = `
-          <strong>${res.reliability_tier}</strong> — Posterior Mean: <strong>${Math.round(res.posterior_mean_confidence * 100)}%</strong>
+          <strong>${escapeHtml(res.reliability_tier)}</strong> — Posterior Mean: <strong>${Math.round(res.posterior_mean_confidence * 100)}%</strong>
           (90% Credible Interval: ${Math.round(res.lower_90_ci * 100)}% – ${Math.round(res.upper_90_ci * 100)}%, n=${res.sample_size})
         `;
       } catch (err) {
