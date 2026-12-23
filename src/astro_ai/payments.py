@@ -166,14 +166,16 @@ class PaymentGateway:
         msg = f"{order_id}|{payment_id}".encode("utf-8")
         return hmac.new(secret.encode("utf-8"), msg, hashlib.sha256).hexdigest()
 
-    def verify_payment(self, req: VerifyPaymentRequest) -> dict[str, str]:
+    def verify_payment(self, req: VerifyPaymentRequest, user_id: str) -> dict[str, str]:
         with self._db.connection() as conn:
             row = conn.execute(
-                "SELECT booking_id, payment_provider, provider_order_id FROM bookings WHERE booking_id = ? AND provider_order_id = ?",
+                "SELECT booking_id, user_id, payment_provider, provider_order_id FROM bookings WHERE booking_id = ? AND provider_order_id = ?",
                 (req.booking_id, req.provider_order_id),
             ).fetchone()
             if not row:
                 raise KeyError("Booking or matching payment order not found.")
+            if row["user_id"] != user_id:
+                raise PermissionError("Cannot verify payment for another user's booking.")
             provider = PaymentProvider(row["payment_provider"])
             expected = self.sign_payment(provider, req.provider_order_id, req.provider_payment_id)
             if not hmac.compare_digest(expected, req.signature):
