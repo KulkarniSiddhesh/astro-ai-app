@@ -42,7 +42,7 @@ from astro_ai.guruji import (
 )
 from astro_ai.payments import (
     CreateOrderRequest,
-    FX_RATES_FROM_USD,
+    get_fx_rates,
     PaymentGateway,
     PaymentOrderResponse,
     PaymentProvider,
@@ -364,7 +364,10 @@ def create_app(db_path: str | None = None) -> FastAPI:
 
     @application.get("/v1/config/currencies")
     def list_currencies() -> dict[str, float]:
-        return FX_RATES_FROM_USD
+        try:
+            return get_fx_rates()
+        except RuntimeError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
 
     # --- Auth Routes (Privilege-escalation hardened) ---
     @application.post("/v1/auth/register", response_model=AuthResponse)
