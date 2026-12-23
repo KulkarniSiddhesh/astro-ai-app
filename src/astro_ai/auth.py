@@ -239,3 +239,37 @@ def require_role(*allowed_roles: UserRole):
         return user
 
     return _checker
+
+
+def create_current_user_dependency(db: Database):
+    """Resolve identity and authorization claims from the current database record.
+
+    This invalidates access immediately after account deletion and prevents stale
+    JWT role claims from retaining privileges after a role change.
+    """
+    def _current_user(
+        creds: HTTPAuthorizationCredentials | None = Depends(_security_scheme),
+    ) -> TokenUser:
+        if not creds:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required")
+        try:
+            token_user = decode_access_token(creds.credentials)
+        except (ValueError, KeyError, TypeError) as exc:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token") from exc
+        with db.connection() as conn:
+            row = conn.execute(
+                "SELECT user_id, email, full_name, role, preferred_currency, preferred_timezone, preferred_language FROM users WHERE user_id = ?",
+                (token_user.user_id,),
+            ).fetchone()
+        if not row:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Account is no longer active")
+        return TokenUser(
+            user_id=row["user_id"],
+            email=row["email"],
+            full_name=row["full_name"],
+            role=UserRole(row["role"]),
+            preferred_currency=row["preferred_currency"],
+            preferred_timezone=row["preferred_timezone"],
+            preferred_language=row["preferred_language"],
+        )
+    return _current_user
