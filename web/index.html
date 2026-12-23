@@ -270,7 +270,8 @@
           <div class="flex items-center justify-between pb-3 border-b border-slate-100">
             <div>
               <h3 class="text-sm font-bold text-slate-900">AI Astrology Companion</h3>
-              <p class="text-[11px] text-slate-500">Direct identifiers redacted where detected • Grounded in server-computed chart facts • Limited daily beta usage</p>
+              <p id="ai-mode-status" class="text-[11px] text-amber-700">AI model not configured — basic chart-based fallback only.</p>
+               <p class="text-[11px] text-slate-500">Direct identifiers are redacted where detected • Grounded in server-computed chart facts • Limited daily beta usage</p>
             </div>
             <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">Non-Fear-Mongering</span>
           </div>
@@ -459,6 +460,14 @@
         const features = await apiFetch('/v1/config/features');
         marketplaceBookingEnabled = features.marketplace_booking_enabled === true;
         document.getElementById('catalog-pilot-notice').classList.toggle('hidden', marketplaceBookingEnabled);
+        const aiStatus = document.getElementById('ai-mode-status');
+        if (features.ai_provider_configured) {
+          aiStatus.textContent = 'AI provider configured • daily beta usage limits apply.';
+          aiStatus.classList.remove('text-amber-700');
+          aiStatus.classList.add('text-emerald-700');
+        } else {
+          aiStatus.textContent = 'AI model not configured — basic chart-based fallback only.';
+        }
       } catch {
         marketplaceBookingEnabled = false;
       }
@@ -767,7 +776,10 @@
       box.innerHTML += `<div class="flex justify-end"><div class="bg-indigo-900 text-white rounded-2xl px-4 py-2.5 text-xs max-w-[85%]">${escapeHtml(q)}</div></div>`;
       try {
         const res = await apiFetch('/v1/ai/ask', { method: 'POST', body: JSON.stringify({ question: q, chart: currentChartRequest }) });
-        box.innerHTML += `<div class="bg-slate-100 text-slate-800 rounded-2xl px-4 py-3 text-xs max-w-[85%]">${escapeHtml(res.answer)}<p class="text-[10px] text-slate-400 mt-1">Source: ${escapeHtml(res.provider)}</p></div>`;
+        const sourceLabel = res.provider === 'deterministic-safe-fallback'
+          ? 'Basic chart-based fallback (no AI model configured)'
+          : 'AI provider: ' + res.provider;
+        box.innerHTML += `<div class="bg-slate-100 text-slate-800 rounded-2xl px-4 py-3 text-xs max-w-[85%]">${escapeHtml(res.answer)}<p class="text-[10px] text-slate-400 mt-1">${escapeHtml(sourceLabel)}</p></div>`;
         box.scrollTop = box.scrollHeight;
       } catch (err) {
         toast(err.message);
