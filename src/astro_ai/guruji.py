@@ -668,7 +668,7 @@ class GurujiDispatchEngine:
                     distance_km, eta_minutes, address, include_samagri,
                     currency, total_amount_minor, payment_provider,
                     scheduled_at_utc, status, otp_code, otp_hash, otp_expires_at, otp_verified_at, payment_status, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, NULL, 'PENDING', ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, NULL, 'PENDING', ?)
                 """,
                 (
                     booking_id,
