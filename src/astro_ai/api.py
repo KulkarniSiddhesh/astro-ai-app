@@ -1,6 +1,9 @@
 import os
 import hashlib
+import logging
+import re
 import time
+from uuid import uuid4
 from pathlib import Path
 from datetime import datetime, timezone
 
@@ -9,6 +12,7 @@ from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse
 from pydantic import BaseModel, Field
 
 from astro_ai.db import Database
+from astro_ai.observability import configure_logging, configure_tracing
 from astro_ai.auth import (
     AuthResponse,
     AuthService,
@@ -549,6 +553,7 @@ def create_app(db_path: str | None = None) -> FastAPI:
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
+    configure_tracing(application)
     return application
 
 
