@@ -77,8 +77,8 @@ class TestSecurityAndEphemeris(unittest.TestCase):
             )
 
     def test_synastry_ics_and_ai_circuit_breaker(self) -> None:
-        c1 = generate_chart(ChartRequest(birth_date="1994-06-15", birth_time="09:15", latitude=40.7, longitude=-74.0))
-        c2 = generate_chart(ChartRequest(birth_date="1992-03-10", birth_time="14:00", latitude=51.5, longitude=-0.1))
+        c1 = generate_chart(ChartRequest(birth_date="1994-06-15", birth_time="09:15", latitude=40.7, longitude=-74.0, timezone="America/New_York"))
+        c2 = generate_chart(ChartRequest(birth_date="1992-03-10", birth_time="14:00", latitude=51.5, longitude=-0.1, timezone="Europe/London"))
         syn = compute_synastry(SynastryRequest(relationship_type="cofounder", person_a=c1, person_b=c2))
         self.assertTrue(0 <= syn.compatibility_score <= 98)
         ics = build_muhurat_ics("Abhijit", "20261224", "0630", "0715", "Global test")
