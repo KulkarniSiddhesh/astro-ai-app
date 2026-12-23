@@ -731,6 +731,11 @@
           <p class="font-bold">Booking request created (${escapeHtml(booking.delivery_mode.replaceAll('_', ' '))})</p>
           <p>Payment Provider: <strong>${escapeHtml(order.provider.toUpperCase())}</strong> • Order: <span class="font-mono">${escapeHtml(order.order_id)}</span></p>
           <p id="payment-state" class="text-xs" aria-live="polite">${order.mode === 'live' ? 'Complete secure checkout to pay.' : 'Test mode: no payment has been taken.'}</p>
+          ${booking.customer_otp ? `<div class="my-3 rounded-xl border border-amber-200 bg-amber-50 p-3">
+            <p class="text-xs font-semibold text-amber-900">Your one-time arrival code</p>
+            <p class="my-1 font-mono text-2xl font-bold tracking-widest text-amber-950">${escapeHtml(booking.customer_otp)}</p>
+            <p class="text-xs text-amber-900">Show this code only to your assigned Guruji when the service begins. Verification is enabled after payment is confirmed.</p>
+          </div>` : ''}
           <div id="stripe-payment-element" class="my-3"></div>
           <button id="btn-stripe-pay" type="button" class="hidden w-full rounded-xl bg-indigo-900 px-4 py-2 text-white text-xs font-semibold">Pay securely</button>
           <button id="btn-razorpay-pay" type="button" class="hidden w-full rounded-xl bg-indigo-900 px-4 py-2 text-white text-xs font-semibold">Continue to Razorpay</button>

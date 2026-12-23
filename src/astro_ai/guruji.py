@@ -1,7 +1,10 @@
 import json
 import math
 import secrets
-from datetime import datetime, timezone
+import hashlib
+import hmac
+import os
+from datetime import datetime, timedelta, timezone
 from enum import Enum
 from uuid import uuid4
 
@@ -9,6 +12,20 @@ from pydantic import BaseModel
 
 from astro_ai.db import Database
 from astro_ai.payments import convert_usd_to_minor, select_provider
+
+
+_DEV_OTP_HMAC_KEY = secrets.token_bytes(32)
+
+
+def _booking_otp_digest(booking_id: str, otp: str) -> str:
+    configured_key = os.environ.get("OTP_HMAC_SECRET") or os.environ.get("JWT_SECRET_KEY")
+    if not configured_key:
+        if os.environ.get("ENV", "development").lower() == "production":
+            raise RuntimeError("OTP_HMAC_SECRET or JWT_SECRET_KEY must be configured in production.")
+        key = _DEV_OTP_HMAC_KEY
+    else:
+        key = configured_key.encode("utf-8")
+    return hmac.new(key, f"{booking_id}:{otp}".encode("utf-8"), hashlib.sha256).hexdigest()
 
 
 class BookingStatus(str, Enum):
@@ -341,6 +358,7 @@ class PujaBooking(BaseModel):
     scheduled_at_utc: str
     status: BookingStatus
     payment_status: str
+    customer_otp: str | None = None
 
 
 def _haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
@@ -399,6 +417,7 @@ def _row_to_booking(row) -> PujaBooking:
         scheduled_at_utc=row["scheduled_at_utc"],
         status=BookingStatus(row["status"]),
         payment_status=row["payment_status"],
+        customer_otp=None,
     )
 
 
@@ -604,9 +623,24 @@ class GurujiDispatchEngine:
         amount_minor = convert_usd_to_minor(total_usd, currency)
 
         booking_id = str(uuid4())
-        otp = f"{secrets.randbelow(9000) + 1000}"
-        now = datetime.now(timezone.utc).isoformat()
-        scheduled = req.scheduled_at_utc or now
+        now_dt = datetime.now(timezone.utc)
+        now = now_dt.isoformat()
+        if req.scheduled_at_utc:
+            try:
+                scheduled_dt = datetime.fromisoformat(req.scheduled_at_utc.replace("Z", "+00:00"))
+            except ValueError as exc:
+                raise ValueError("scheduled_at_utc must be an ISO-8601 timestamp.") from exc
+            if scheduled_dt.tzinfo is None:
+                raise ValueError("scheduled_at_utc must include a timezone offset.")
+            scheduled_dt = scheduled_dt.astimezone(timezone.utc)
+            if scheduled_dt < now_dt - timedelta(minutes=5) or scheduled_dt > now_dt + timedelta(days=90):
+                raise ValueError("Booking time must be within the next 90 days.")
+        else:
+            scheduled_dt = now_dt
+        scheduled = scheduled_dt.isoformat()
+        otp = None if req.delivery_mode == DeliveryMode.TEMPLE_SANKALP else f"{secrets.randbelow(900000) + 100000}"
+        otp_hash = _booking_otp_digest(booking_id, otp) if otp else None
+        otp_expires_at = max(now_dt + timedelta(hours=24), scheduled_dt + timedelta(hours=2)).isoformat() if otp else None
 
         guruji_id = None
         guruji_name = None
@@ -649,8 +683,8 @@ class GurujiDispatchEngine:
                     guruji_id, guruji_name, temple_location, meeting_url,
                     distance_km, eta_minutes, address, include_samagri,
                     currency, total_amount_minor, payment_provider,
-                    scheduled_at_utc, status, otp_code, payment_status, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?)
+                    scheduled_at_utc, status, otp_code, otp_hash, otp_expires_at, otp_verified_at, payment_status, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,  '', ?, ?, NULL, 'PENDING', ?)
                 """,
                 (
                     booking_id,
@@ -671,12 +705,14 @@ class GurujiDispatchEngine:
                     provider.value,
                     scheduled,
                     status.value,
-                    otp,
+                    otp_hash,
+                    otp_expires_at,
                     now,
                 ),
             )
             row = conn.execute("SELECT * FROM bookings WHERE booking_id = ?", (booking_id,)).fetchone()
-        return _row_to_booking(row)
+        booking = _row_to_booking(row)
+        return booking.model_copy(update={"customer_otp": otp})
 
     def update_status(
         self, booking_id: str, new_status: BookingStatus, actor_user_id: str, actor_role: str
@@ -731,13 +767,28 @@ class GurujiDispatchEngine:
             ).fetchone()
             if not guruji or guruji["guruji_id"] != row["guruji_id"]:
                 raise PermissionError("Only the assigned Guruji can verify this booking OTP.")
+            if row["payment_status"] != "PAID":
+                raise ValueError("Booking payment must be confirmed before OTP verification.")
             if row["status"] not in {BookingStatus.MATCHED.value, BookingStatus.EN_ROUTE.value}:
                 raise ValueError("Booking is not in a state that accepts arrival verification.")
-            if not secrets.compare_digest(str(row["otp_code"]), str(otp_code)):
+            stored_hash = row["otp_hash"] if "otp_hash" in row.keys() else None
+            legacy_code = row["otp_code"]
+            if not stored_hash and not legacy_code:
+                raise ValueError("No active verification code exists for this booking.")
+            expiry = row["otp_expires_at"] if "otp_expires_at" in row.keys() else None
+            if expiry and datetime.fromisoformat(expiry) < datetime.now(timezone.utc):
+                raise ValueError("The booking verification code has expired.")
+            if stored_hash:
+                candidate_hash = _booking_otp_digest(booking_id, otp_code)
+                valid = secrets.compare_digest(str(stored_hash), candidate_hash)
+            else:
+                valid = secrets.compare_digest(str(legacy_code), str(otp_code))
+            if not valid:
                 raise ValueError("Invalid doorstep OTP code.")
+            verified_at = datetime.now(timezone.utc).isoformat()
             conn.execute(
-                "UPDATE bookings SET status = ? WHERE booking_id = ?",
-                (BookingStatus.ARRIVED.value, booking_id),
+                "UPDATE bookings SET status = ?, otp_code = '', otp_hash = NULL, otp_verified_at = ? WHERE booking_id = ?",
+                (BookingStatus.ARRIVED.value, verified_at, booking_id),
             )
             updated = conn.execute("SELECT * FROM bookings WHERE booking_id = ?", (booking_id,)).fetchone()
         return _row_to_booking(updated)
