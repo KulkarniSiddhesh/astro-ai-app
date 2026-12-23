@@ -6,6 +6,7 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 
 from astro_ai.api import create_app
+from astro_ai.db import Database
 
 
 class TestAuthenticationRateLimits(unittest.TestCase):
@@ -15,6 +16,7 @@ class TestAuthenticationRateLimits(unittest.TestCase):
         self.env = patch.dict(os.environ, {"AUTH_LOGIN_LIMIT": "2", "AUTH_LOGIN_WINDOW_SECONDS": "900"})
         self.env.start()
         self.client = TestClient(create_app(db_path=self._tmp.name))
+        self.db = Database(self._tmp.name)
         self.email = "rate-limit-user@example.com"
         self.password = "StrongPassword123!"
         self.client.post(
@@ -41,7 +43,7 @@ class TestAuthenticationRateLimits(unittest.TestCase):
         self.assertEqual(limited.status_code, 429)
         self.assertIn("Retry-After", limited.headers)
 
-        with self.client.app.state.db.connection() as conn:
+        with self.db.connection() as conn:
             row = conn.execute("SELECT rate_key FROM api_rate_limits").fetchone()
             self.assertIsNotNone(row)
             self.assertNotIn(self.email, row["rate_key"])
