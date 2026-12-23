@@ -47,9 +47,44 @@ class PIIVault:
 
 
 def sanitize_for_llm(chart_json: dict) -> dict:
-    """Strip all PII fields before sending chart context to external LLM APIs."""
-    blocked_keys = {
-        "full_name", "email", "phone", "birth_place",
-        "latitude", "longitude", "address", "user_id",
+    """Allowlist only chart facts needed by the model; never forward arbitrary client fields."""
+    scalar_fields = {
+        "tradition", "ayanamsha", "house_system", "lagna_sign", "navamsa_sign",
+        "sun_sign", "moon_sign", "moon_nakshatra", "birth_mahadasha_lord",
+        "active_mahadasha", "dasha_year_basis", "mangal_dosha",
+        "calculation_engine", "calculation_disclaimer",
     }
-    return {k: v for k, v in chart_json.items() if k not in blocked_keys}
+    safe = {key: chart_json[key] for key in scalar_fields if key in chart_json}
+    planet_fields = {
+        "planet", "sign", "degree_in_sign", "longitude", "house",
+        "retrograde", "longitude_speed",
+    }
+    planets = chart_json.get("planets")
+    if isinstance(planets, list):
+        safe["planets"] = [
+            {key: item[key] for key in planet_fields if key in item}
+            for item in planets
+            if isinstance(item, dict)
+        ][:12]
+    houses = chart_json.get("houses")
+    if isinstance(houses, dict):
+        safe["houses"] = {str(key): str(value) for key, value in list(houses.items())[:12]}
+    panchang = chart_json.get("daily_panchang")
+    if isinstance(panchang, dict):
+        panchang_fields = {"tithi", "paksha", "nakshatra", "yoga", "karana", "vara"}
+        safe["daily_panchang"] = {
+            key: str(panchang[key])[:80] for key in panchang_fields if key in panchang
+        }
+    return safe
+
+
+def sanitize_user_question(question: str, max_length: int = 2000) -> str:
+    """Bound user input and redact common direct identifiers before external LLM calls."""
+    import re
+
+    value = "".join(ch for ch in str(question) if ch.isprintable() or ch in "\n\t").strip()
+    value = value[:max_length]
+    value = re.sub(r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", "[redacted email]", value)
+    value = re.sub(r"(?<!\w)(?:\+?\d[\d\s().-]{7,}\d)(?!\w)", "[redacted number]", value)
+    value = re.sub(r"https?://\S+", "[redacted link]", value, flags=re.IGNORECASE)
+    return value
