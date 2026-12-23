@@ -75,7 +75,7 @@ jobs:
           az bicep build --file infra/azure/main.bicep
 
       - name: Run unit and integration tests with branch coverage
-        run: python -m pytest -q --cov=src/astro_ai --cov-branch --cov-report=term-missing --cov-fail-under=65
+        run: python -m pytest -q --cov=src/astro_ai --cov-branch --cov-report=term-missing --cov-fail-under=75
 
       - name: Set up Node.js
         uses: actions/setup-node@v5
