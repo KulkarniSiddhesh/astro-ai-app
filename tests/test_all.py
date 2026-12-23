@@ -412,6 +412,11 @@ class TestNovelEngines(unittest.TestCase):
 
 class TestSecurityAuthorizationHardening(unittest.TestCase):
     def setUp(self) -> None:
+        self.fx_patcher = patch("astro_ai.payments.get_fx_rates", return_value={
+            "USD": 1.0, "INR": 83.0, "GBP": 0.78, "EUR": 0.91,
+            "CAD": 1.36, "AUD": 1.50, "SGD": 1.33
+        })
+        self.fx_patcher.start()
         self._tmp = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
         self._tmp.close()
         self.client = TestClient(create_app(db_path=self._tmp.name))
@@ -421,6 +426,7 @@ class TestSecurityAuthorizationHardening(unittest.TestCase):
         self.headers_b = {"Authorization": f"Bearer {self.user_b['access_token']}"}
 
     def tearDown(self) -> None:
+        self.fx_patcher.stop()
         if os.path.exists(self._tmp.name):
             os.remove(self._tmp.name)
 
@@ -555,6 +561,11 @@ class TestPostgreSQLPersistence(unittest.TestCase):
 
 class TestPaymentWebhookReconciliation(unittest.TestCase):
     def setUp(self) -> None:
+        self.fx_patcher = patch("astro_ai.payments.get_fx_rates", return_value={
+            "USD": 1.0, "INR": 83.0, "GBP": 0.78, "EUR": 0.91,
+            "CAD": 1.36, "AUD": 1.50, "SGD": 1.33
+        })
+        self.fx_patcher.start()
         self._tmp = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
         self._tmp.close()
         self.client = TestClient(create_app(db_path=self._tmp.name))
@@ -566,6 +577,7 @@ class TestPaymentWebhookReconciliation(unittest.TestCase):
         self.gateway = PaymentGateway(Database(self._tmp.name))
 
     def tearDown(self) -> None:
+        self.fx_patcher.stop()
         if os.path.exists(self._tmp.name):
             os.remove(self._tmp.name)
 
