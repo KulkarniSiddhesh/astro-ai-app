@@ -66,16 +66,38 @@ _SECRET_KEY = _load_jwt_secret()
 _security_scheme = HTTPBearer(auto_error=False)
 
 
+PASSWORD_HASH_ITERATIONS = 600_000
+LEGACY_PASSWORD_HASH_ITERATIONS = 100_000
+
+
 def hash_password(password: str) -> str:
     salt = secrets.token_hex(16)
-    dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 100_000)
-    return f"{salt}${dk.hex()}"
+    dk = hashlib.pbkdf2_hmac(
+        "sha256", password.encode("utf-8"), salt.encode("utf-8"), PASSWORD_HASH_ITERATIONS
+    )
+    return f"{salt}${PASSWORD_HASH_ITERATIONS}${dk.hex()}"
 
 
 def verify_password(password: str, stored_hash: str) -> bool:
-    salt, expected_hex = stored_hash.split("$", 1)
-    dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 100_000)
-    return hmac.compare_digest(dk.hex(), expected_hex)
+    try:
+        parts = stored_hash.split("$")
+        if len(parts) == 3:
+            salt, iterations_text, expected_hex = parts
+            iterations = int(iterations_text)
+            if iterations < LEGACY_PASSWORD_HASH_ITERATIONS or iterations > 2_000_000:
+                return False
+        elif len(parts) == 2:
+            # Verify existing records and transparently upgrade on the next password change.
+            salt, expected_hex = parts
+            iterations = LEGACY_PASSWORD_HASH_ITERATIONS
+        else:
+            return False
+        dk = hashlib.pbkdf2_hmac(
+            "sha256", password.encode("utf-8"), salt.encode("utf-8"), iterations
+        )
+        return hmac.compare_digest(dk.hex(), expected_hex)
+    except (ValueError, TypeError):
+        return False
 
 
 def _b64url_encode(data: bytes) -> str:
