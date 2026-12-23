@@ -2,6 +2,8 @@ import json
 import math
 import secrets
 import hashlib
+import hmac
+import os
 from datetime import datetime, timedelta, timezone
 from enum import Enum
 from uuid import uuid4
@@ -10,6 +12,20 @@ from pydantic import BaseModel
 
 from astro_ai.db import Database
 from astro_ai.payments import convert_usd_to_minor, select_provider
+
+
+_DEV_OTP_HMAC_KEY = secrets.token_bytes(32)
+
+
+def _booking_otp_digest(booking_id: str, otp: str) -> str:
+    configured_key = os.environ.get("OTP_HMAC_SECRET") or os.environ.get("JWT_SECRET_KEY")
+    if not configured_key:
+        if os.environ.get("ENV", "development").lower() == "production":
+            raise RuntimeError("OTP_HMAC_SECRET or JWT_SECRET_KEY must be configured in production.")
+        key = _DEV_OTP_HMAC_KEY
+    else:
+        key = configured_key.encode("utf-8")
+    return hmac.new(key, f"{booking_id}:{otp}".encode("utf-8"), hashlib.sha256).hexdigest()
 
 
 class BookingStatus(str, Enum):
@@ -623,7 +639,7 @@ class GurujiDispatchEngine:
             scheduled_dt = now_dt
         scheduled = scheduled_dt.isoformat()
         otp = None if req.delivery_mode == DeliveryMode.TEMPLE_SANKALP else f"{secrets.randbelow(900000) + 100000}"
-        otp_hash = hashlib.sha256(f"{booking_id}:{otp}".encode("utf-8")).hexdigest() if otp else None
+        otp_hash = _booking_otp_digest(booking_id, otp) if otp else None
         otp_expires_at = max(now_dt + timedelta(hours=24), scheduled_dt + timedelta(hours=2)).isoformat() if otp else None
 
         guruji_id = None
@@ -763,7 +779,7 @@ class GurujiDispatchEngine:
             if expiry and datetime.fromisoformat(expiry) < datetime.now(timezone.utc):
                 raise ValueError("The booking verification code has expired.")
             if stored_hash:
-                candidate_hash = hashlib.sha256(f"{booking_id}:{otp_code}".encode("utf-8")).hexdigest()
+                candidate_hash = _booking_otp_digest(booking_id, otp_code)
                 valid = secrets.compare_digest(str(stored_hash), candidate_hash)
             else:
                 valid = secrets.compare_digest(str(legacy_code), str(otp_code))
