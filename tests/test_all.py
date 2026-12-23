@@ -6,6 +6,7 @@ import hmac
 import json
 import time
 from fastapi.testclient import TestClient
+from unittest.mock import patch
 
 from astro_ai.security import BirthPII, PIIVault, sanitize_for_llm, sanitize_user_question
 from astro_ai.ephemeris import ChartRequest, ChartTradition, generate_chart
@@ -96,10 +97,16 @@ class TestGlobalPlatformEndToEnd(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
         self._tmp.close()
+        self.fx_patcher = patch("astro_ai.payments.get_fx_rates", return_value={
+            "USD": 1.0, "INR": 83.0, "GBP": 0.78, "EUR": 0.91,
+            "CAD": 1.36, "AUD": 1.50, "SGD": 1.33
+        })
+        self.fx_patcher.start()
         self.app = create_app(db_path=self._tmp.name)
         self.client = TestClient(self.app)
 
     def tearDown(self) -> None:
+        self.fx_patcher.stop()
         if os.path.exists(self._tmp.name):
             os.remove(self._tmp.name)
 
