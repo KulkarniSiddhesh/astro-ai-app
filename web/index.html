@@ -3,6 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#312e81" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <title>AstroAI Global — Clarity, Vedic & Western Insights, & Verified Pujas</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://js.stripe.com/v3/"></script>
@@ -825,6 +828,14 @@
     populateCitySelects();
     loadCatalog();
     computeChartAndConsensus();
-  </script>
+  
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {
+          // Offline support is progressive enhancement; the app remains usable online.
+        });
+      });
+    }
+</script>
 </body>
 </html>
