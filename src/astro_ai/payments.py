@@ -89,12 +89,26 @@ class PaymentGateway:
         stripe_webhook_secret: str | None = None,
     ) -> None:
         self._db = db
-        self.razorpay_key_id = razorpay_key_id or os.environ.get("RAZORPAY_KEY_ID", "rzp_test_astroai")
-        self.razorpay_key_secret = razorpay_key_secret or os.environ.get("RAZORPAY_KEY_SECRET", "rzp_test_secret")
-        self.razorpay_webhook_secret = razorpay_webhook_secret or os.environ.get("RAZORPAY_WEBHOOK_SECRET", "whsec_rzp_test")
-        self.stripe_publishable_key = stripe_publishable_key or os.environ.get("STRIPE_PUBLISHABLE_KEY", "pk_test_astroai")
-        self.stripe_secret_key = stripe_secret_key or os.environ.get("STRIPE_SECRET_KEY", "sk_test_astroai")
-        self.stripe_webhook_secret = stripe_webhook_secret or os.environ.get("STRIPE_WEBHOOK_SECRET", "whsec_stripe_test")
+        production = os.environ.get("ENV", "development").lower() == "production"
+        required = {
+            "RAZORPAY_KEY_ID": razorpay_key_id or os.environ.get("RAZORPAY_KEY_ID"),
+            "RAZORPAY_KEY_SECRET": razorpay_key_secret or os.environ.get("RAZORPAY_KEY_SECRET"),
+            "RAZORPAY_WEBHOOK_SECRET": razorpay_webhook_secret or os.environ.get("RAZORPAY_WEBHOOK_SECRET"),
+            "STRIPE_PUBLISHABLE_KEY": stripe_publishable_key or os.environ.get("STRIPE_PUBLISHABLE_KEY"),
+            "STRIPE_SECRET_KEY": stripe_secret_key or os.environ.get("STRIPE_SECRET_KEY"),
+            "STRIPE_WEBHOOK_SECRET": stripe_webhook_secret or os.environ.get("STRIPE_WEBHOOK_SECRET"),
+        }
+        if production:
+            missing = [name for name, value in required.items() if not value]
+            if missing:
+                raise RuntimeError("Missing production payment secrets: " + ", ".join(missing))
+        test_defaults = not production
+        self.razorpay_key_id = required["RAZORPAY_KEY_ID"] or ("rzp_test_placeholder" if test_defaults else "")
+        self.razorpay_key_secret = required["RAZORPAY_KEY_SECRET"] or ("test-only-not-a-live-secret" if test_defaults else "")
+        self.razorpay_webhook_secret = required["RAZORPAY_WEBHOOK_SECRET"] or ("test-only-webhook-secret" if test_defaults else "")
+        self.stripe_publishable_key = required["STRIPE_PUBLISHABLE_KEY"] or ("pk_test_placeholder" if test_defaults else "")
+        self.stripe_secret_key = required["STRIPE_SECRET_KEY"] or ("test-only-not-a-live-secret" if test_defaults else "")
+        self.stripe_webhook_secret = required["STRIPE_WEBHOOK_SECRET"] or ("test-only-webhook-secret" if test_defaults else "")
 
     def create_order(self, booking_id: str, user_id: str) -> PaymentOrderResponse:
         with self._db.connection() as conn:
@@ -112,6 +126,8 @@ class PaymentGateway:
             provider = PaymentProvider(row["payment_provider"])
 
             if provider == PaymentProvider.RAZORPAY:
+                if os.environ.get("ENV", "development").lower() == "production" and os.environ.get("RAZORPAY_LIVE_API") != "1":
+                    raise RuntimeError("Razorpay live order creation is not enabled; refusing to create a test order in production.")
                 if os.environ.get("RAZORPAY_LIVE_API") == "1":
                     resp = httpx.post(
                         "https://api.razorpay.com/v1/orders",
@@ -127,6 +143,8 @@ class PaymentGateway:
                     mode = "test"
                 public_key = self.razorpay_key_id
             else:
+                if os.environ.get("ENV", "development").lower() == "production" and os.environ.get("STRIPE_LIVE_API") != "1":
+                    raise RuntimeError("Stripe live order creation is not enabled; refusing to create a test order in production.")
                 if os.environ.get("STRIPE_LIVE_API") == "1":
                     resp = httpx.post(
                         "https://api.stripe.com/v1/payment_intents",
@@ -167,6 +185,10 @@ class PaymentGateway:
         return hmac.new(secret.encode("utf-8"), msg, hashlib.sha256).hexdigest()
 
     def verify_payment(self, req: VerifyPaymentRequest, user_id: str) -> dict[str, str]:
+        if os.environ.get("ENV", "development").lower() == "production":
+            raise RuntimeError(
+                "Direct payment confirmation is disabled in production until provider-specific webhook reconciliation is enabled."
+            )
         with self._db.connection() as conn:
             row = conn.execute(
                 "SELECT booking_id, user_id, payment_provider, provider_order_id FROM bookings WHERE booking_id = ? AND provider_order_id = ?",
