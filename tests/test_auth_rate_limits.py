@@ -59,6 +59,6 @@ class TestAuthenticationRateLimits(unittest.TestCase):
             json={"email": self.email, "password": self.password},
         )
         self.assertEqual(success.status_code, 200)
-        with self.client.app.state.db.connection() as conn:
+        with self.db.connection() as conn:
             remaining = conn.execute("SELECT COUNT(*) AS n FROM api_rate_limits").fetchone()["n"]
             self.assertEqual(remaining, 0)
