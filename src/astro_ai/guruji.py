@@ -651,9 +651,12 @@ class GurujiDispatchEngine:
 
         if req.delivery_mode == DeliveryMode.TEMPLE_SANKALP:
             options = json.loads(puja["temple_options_json"])
-            temple_loc = temple_loc or (options[0] if options else "Kashi Vishwanath")
-            meeting_url = f"https://epuja.astroai.global/temple-proof/{booking_id}"
-            status = BookingStatus.MATCHED
+            temple_loc = temple_loc or (options[0] if options else None)
+            if not temple_loc:
+                raise ValueError("A verified temple location must be selected before requesting Temple Sankalp.")
+            # A real temple proof/meeting integration is not available in this pilot.
+            meeting_url = None
+            status = BookingStatus.REQUESTED
         else:
             candidates = self.find_nearby(
                 req.latitude,
@@ -669,8 +672,8 @@ class GurujiDispatchEngine:
             guruji_name = best.guruji.name
             dist_km = best.distance_km if req.delivery_mode == DeliveryMode.IN_PERSON else 0.0
             eta_min = best.eta_minutes
-            if req.delivery_mode == DeliveryMode.LIVE_VIDEO_EPUJA:
-                meeting_url = f"https://epuja.astroai.global/live/{booking_id}"
+            # Meeting links must be provisioned by an actual video provider.
+            meeting_url = None
             status = BookingStatus.MATCHED
 
         with self._db.connection() as conn:
