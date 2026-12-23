@@ -172,7 +172,7 @@
         </button>
       </div>
 
-      <div id="bm-result" class="hidden p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-950 space-y-1.5"></div>
+      <div id="bm-result" aria-live="polite" class="hidden p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-950 space-y-1.5"></div>
     </div>
   </div>
 
@@ -259,7 +259,7 @@
             </div>
           </div>
 
-          <div id="consensus-notes" class="text-xs text-slate-600 space-y-1.5 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+          <div id="consensus-notes" aria-live="polite" class="text-xs text-slate-600 space-y-1.5 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
             Click <strong>Generate Vedic + Western Insights</strong> above to see your side-by-side breakdown.
           </div>
 
@@ -278,7 +278,7 @@
             <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">Non-Fear-Mongering</span>
           </div>
 
-          <div id="chat-box" class="flex-1 overflow-y-auto py-3 space-y-3 text-sm">
+          <div id="chat-box" aria-live="polite" aria-relevant="additions text" aria-atomic="false" class="flex-1 overflow-y-auto py-3 space-y-3 text-sm">
             <div class="bg-slate-100 text-slate-800 rounded-2xl px-4 py-3 text-xs max-w-[85%]">
               Namaste! Generate your 30-second profile on the left or tap any quick prompt above to start a grounded reading.
             </div>
@@ -371,7 +371,7 @@
             <input id="bayes-misses" type="number" min="0" value="2" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
           </div>
         </div>
-        <div id="bayes-output" class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700">
+        <div id="bayes-output" aria-live="polite" class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700">
           Tap <strong>Run Calibration</strong> to compute your Beta-Binomial 90% credible interval.
         </div>
 
@@ -399,7 +399,7 @@
           Available for Live Video E-Pujas worldwide
         </label>
         <button id="btn-reg-guruji" type="button" class="w-full py-2.5 rounded-xl bg-indigo-900 text-white text-sm font-semibold">Submit Application for KYC</button>
-        <div id="g-status" class="hidden text-xs p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900"></div>
+        <div id="g-status" role="status" aria-live="polite" class="hidden text-xs p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900"></div>
       </div>
     </section>
   </main>
