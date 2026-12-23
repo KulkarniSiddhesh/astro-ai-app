@@ -3,6 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#312e81" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <title>AstroAI Global — Clarity, Vedic & Western Insights, & Verified Pujas</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://js.stripe.com/v3/"></script>
@@ -72,18 +75,18 @@
   </div>
 
   <!-- Auth Modal -->
-  <div id="auth-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+  <div id="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title" aria-hidden="true" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4 fade-in">
       <div class="flex items-center justify-between">
         <div>
-          <h2 class="text-lg font-bold text-slate-900">Welcome to AstroAI Global</h2>
-          <p class="text-xs text-slate-500">Your timezone and currency are detected automatically.</p>
+          <h2 id="auth-modal-title" class="text-lg font-bold text-slate-900">Welcome to AstroAI Global</h2>
+          <p class="text-xs text-slate-700">Your timezone and currency are detected automatically.</p>
         </div>
         <button id="btn-close-auth" type="button" aria-label="Close" class="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-500 font-bold">✕</button>
       </div>
       <div class="space-y-3">
         <div>
-          <label for="auth-name" class="block text-xs font-semibold text-slate-700">Full Name <span class="text-slate-400 font-normal">(for new accounts)</span></label>
+          <label for="auth-name" class="block text-xs font-semibold text-slate-700">Full Name <span class="text-slate-700 font-normal">(for new accounts)</span></label>
           <input id="auth-name" type="text" placeholder="Alex Rivera" class="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-indigo-600 focus:outline-none" />
         </div>
         <div>
@@ -91,7 +94,7 @@
           <input id="auth-email" type="email" placeholder="you@example.com" class="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-indigo-600 focus:outline-none" />
         </div>
         <div>
-          <label for="auth-password" class="block text-xs font-semibold text-slate-700">Password <span class="text-slate-400 font-normal">(min 8 characters)</span></label>
+          <label for="auth-password" class="block text-xs font-semibold text-slate-700">Password <span class="text-slate-700 font-normal">(min 8 characters)</span></label>
           <input id="auth-password" type="password" placeholder="••••••••" class="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-indigo-600 focus:outline-none" />
         </div>
       </div>
@@ -103,7 +106,7 @@
   </div>
 
   <!-- Guided Puja Booking Drawer Modal -->
-  <div id="booking-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+  <div id="booking-modal" role="dialog" aria-modal="true" aria-labelledby="bm-title" aria-hidden="true" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4 fade-in max-h-[90vh] overflow-y-auto">
       <div class="flex items-start justify-between gap-3">
         <div>
@@ -169,7 +172,7 @@
         </button>
       </div>
 
-      <div id="bm-result" class="hidden p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-950 space-y-1.5"></div>
+      <div id="bm-result" aria-live="polite" class="hidden p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-950 space-y-1.5"></div>
     </div>
   </div>
 
@@ -256,7 +259,7 @@
             </div>
           </div>
 
-          <div id="consensus-notes" class="text-xs text-slate-600 space-y-1.5 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+          <div id="consensus-notes" aria-live="polite" class="text-xs text-slate-600 space-y-1.5 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
             Click <strong>Generate Vedic + Western Insights</strong> above to see your side-by-side breakdown.
           </div>
 
@@ -275,14 +278,14 @@
             <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">Non-Fear-Mongering</span>
           </div>
 
-          <div id="chat-box" class="flex-1 overflow-y-auto py-3 space-y-3 text-sm">
+          <div id="chat-box" aria-live="polite" aria-relevant="additions text" aria-atomic="false" class="flex-1 overflow-y-auto py-3 space-y-3 text-sm">
             <div class="bg-slate-100 text-slate-800 rounded-2xl px-4 py-3 text-xs max-w-[85%]">
               Namaste! Generate your 30-second profile on the left or tap any quick prompt above to start a grounded reading.
             </div>
           </div>
 
           <div class="flex gap-2 pt-3 border-t border-slate-100">
-            <input id="chat-input" type="text" placeholder="Ask about career timing, relationships, or a Puja Muhurat..." class="flex-1 rounded-xl border border-slate-300 px-3.5 py-2.5 text-xs sm:text-sm focus:ring-2 focus:ring-indigo-600 focus:outline-none" />
+            <input id="chat-input" aria-label="Ask the astrology companion a question" type="text" placeholder="Ask about career timing, relationships, or a Puja Muhurat..." class="flex-1 rounded-xl border border-slate-300 px-3.5 py-2.5 text-xs sm:text-sm focus:ring-2 focus:ring-indigo-600 focus:outline-none" />
             <button id="btn-ask-ai" type="button" class="px-4 py-2.5 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-white text-xs sm:text-sm font-semibold">Ask</button>
           </div>
         </div>
@@ -297,13 +300,13 @@
           <p class="text-xs text-slate-500 mt-0.5">Choose In-Person Guruji, Live Video E-Puja (worldwide), or Temple Sankalp with cryptographic Proof-of-Ritual.</p>
         </div>
         <div class="flex flex-wrap gap-2">
-          <select id="filter-mode" class="rounded-xl border border-slate-300 px-3 py-2 text-xs font-medium bg-white">
+          <select id="filter-mode" aria-label="Filter pujas by delivery mode" class="rounded-xl border border-slate-300 px-3 py-2 text-xs font-medium bg-white">
             <option value="">All Delivery Modes</option>
             <option value="LIVE_VIDEO_EPUJA">Live Video E-Puja</option>
             <option value="TEMPLE_SANKALP">Temple Sankalp</option>
             <option value="IN_PERSON">In-Person Guruji</option>
           </select>
-          <select id="filter-category" class="rounded-xl border border-slate-300 px-3 py-2 text-xs font-medium bg-white">
+          <select id="filter-category" aria-label="Filter pujas by category" class="rounded-xl border border-slate-300 px-3 py-2 text-xs font-medium bg-white">
             <option value="">All 18 Ceremonies</option>
             <option value="Home & Property">Home & Property</option>
             <option value="Family & Milestones">Family & Milestones</option>
@@ -324,7 +327,7 @@
             <h2 class="text-base font-bold text-slate-900">9-Planet Positions & House Breakdown</h2>
             <p class="text-xs text-slate-500">Switch between Vedic Sidereal (Lahiri) and Western Tropical anytime.</p>
           </div>
-          <select id="chart-tradition" class="rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold bg-white">
+          <select id="chart-tradition" aria-label="Choose astrology tradition" class="rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold bg-white">
             <option value="vedic">Vedic Sidereal (Lahiri)</option>
             <option value="western">Western Tropical</option>
           </select>
@@ -340,8 +343,8 @@
         <h2 class="text-base font-bold text-slate-900">21 / 40-Day Remedy & Habit Tracker</h2>
         <p class="text-xs text-slate-500">Calm daily practices linked to your active planetary cycle.</p>
         <div class="flex gap-2">
-          <input id="habit-title" type="text" placeholder="E.g., 10-min morning breathwork" class="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm" />
-          <select id="habit-days" class="rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white">
+          <input id="habit-title" aria-label="New habit title" type="text" placeholder="E.g., 10-min morning breathwork" class="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          <select id="habit-days" aria-label="Habit duration" class="rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white">
             <option value="21">21d</option>
             <option value="40">40d</option>
           </select>
@@ -360,15 +363,15 @@
         </div>
         <div class="grid grid-cols-2 gap-3">
           <div>
-            <label class="block text-[11px] font-semibold text-slate-600">Accurate Outcomes</label>
+            <label for="bayes-hits" class="block text-[11px] font-semibold text-slate-600">Accurate Outcomes</label>
             <input id="bayes-hits" type="number" min="0" value="8" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
           </div>
           <div>
-            <label class="block text-[11px] font-semibold text-slate-600">Missed Outcomes</label>
+            <label for="bayes-misses" class="block text-[11px] font-semibold text-slate-600">Missed Outcomes</label>
             <input id="bayes-misses" type="number" min="0" value="2" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
           </div>
         </div>
-        <div id="bayes-output" class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700">
+        <div id="bayes-output" aria-live="polite" class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700">
           Tap <strong>Run Calibration</strong> to compute your Beta-Binomial 90% credible interval.
         </div>
 
@@ -385,18 +388,18 @@
         <h2 class="text-lg font-bold text-slate-900">Register as a Verified Guruji Partner</h2>
         <p class="text-xs text-slate-500">Perform In-Person ceremonies in your city and Live Video E-Pujas for families worldwide.</p>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <input id="g-name" type="text" placeholder="Full Name" class="rounded-xl border border-slate-300 px-3 py-2 text-sm" />
-          <input id="g-phone" type="text" placeholder="Phone (with country code)" class="rounded-xl border border-slate-300 px-3 py-2 text-sm" />
-          <select id="g-city" class="rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white"></select>
-          <input id="g-cert" type="text" placeholder="Vedic Certification / Pathshala ID" class="rounded-xl border border-slate-300 px-3 py-2 text-sm" />
-          <input id="g-langs" type="text" value="English, Hindi, Sanskrit" placeholder="Languages (comma separated)" class="sm:col-span-2 rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          <input id="g-name" aria-label="Guruji full name" type="text" placeholder="Full Name" class="rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          <input id="g-phone" aria-label="Guruji phone number with country code" type="text" placeholder="Phone (with country code)" class="rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          <select id="g-city" aria-label="Guruji city" class="rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white"></select>
+          <input id="g-cert" aria-label="Vedic certification or Pathshala ID" type="text" placeholder="Vedic Certification / Pathshala ID" class="rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          <input id="g-langs" aria-label="Languages spoken" type="text" value="English, Hindi, Sanskrit" placeholder="Languages (comma separated)" class="sm:col-span-2 rounded-xl border border-slate-300 px-3 py-2 text-sm" />
         </div>
         <label class="flex items-center gap-2 text-xs font-medium text-slate-700">
           <input id="g-video" type="checkbox" checked class="w-4 h-4 accent-indigo-900" />
           Available for Live Video E-Pujas worldwide
         </label>
         <button id="btn-reg-guruji" type="button" class="w-full py-2.5 rounded-xl bg-indigo-900 text-white text-sm font-semibold">Submit Application for KYC</button>
-        <div id="g-status" class="hidden text-xs p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900"></div>
+        <div id="g-status" role="status" aria-live="polite" class="hidden text-xs p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900"></div>
       </div>
     </section>
   </main>
@@ -546,6 +549,52 @@
       });
     }
 
+    let modalReturnFocus = null;
+
+    function showModal(id, focusSelector) {
+      const modal = document.getElementById(id);
+      modalReturnFocus = document.activeElement;
+      modal.classList.remove('hidden');
+      modal.setAttribute('aria-hidden', 'false');
+      document.body.classList.add('overflow-hidden');
+      const focusTarget = focusSelector ? modal.querySelector(focusSelector) : modal.querySelector('button, input, select, textarea');
+      if (focusTarget) focusTarget.focus();
+    }
+
+    function hideModal(id) {
+      const modal = document.getElementById(id);
+      modal.classList.add('hidden');
+      modal.setAttribute('aria-hidden', 'true');
+      if (!document.querySelector('[role="dialog"]:not([aria-hidden="true"])')) {
+        document.body.classList.remove('overflow-hidden');
+      }
+      if (modalReturnFocus && typeof modalReturnFocus.focus === 'function') modalReturnFocus.focus();
+    }
+
+    document.addEventListener('keydown', event => {
+      const modal = document.querySelector('[role="dialog"]:not([aria-hidden="true"])');
+      if (!modal) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        hideModal(modal.id);
+        return;
+      }
+      if (event.key === 'Tab') {
+        const focusable = [...modal.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])')]
+          .filter(element => element.offsetParent !== null);
+        if (!focusable.length) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    });
+
     function openBookingModal(pujaId) {
       const p = catalogCache.find(x => x.puja_id === pujaId);
       if (!p) return;
@@ -561,7 +610,7 @@
       document.getElementById('bm-samagri').checked = false;
       document.getElementById('bm-result').classList.add('hidden');
       updateBookingModalUI();
-      document.getElementById('booking-modal').classList.remove('hidden');
+      showModal('booking-modal', '#bm-mode');
     }
 
     function updateBookingModalUI() {
@@ -583,9 +632,9 @@
     document.getElementById('filter-category').addEventListener('change', loadCatalog);
     document.getElementById('bm-mode').addEventListener('change', updateBookingModalUI);
     document.getElementById('bm-samagri').addEventListener('change', updateBookingModalUI);
-    document.getElementById('btn-close-booking').addEventListener('click', () => document.getElementById('booking-modal').classList.add('hidden'));
-    document.getElementById('btn-open-auth').addEventListener('click', () => document.getElementById('auth-modal').classList.remove('hidden'));
-    document.getElementById('btn-close-auth').addEventListener('click', () => document.getElementById('auth-modal').classList.add('hidden'));
+    document.getElementById('btn-close-booking').addEventListener('click', () => hideModal('booking-modal'));
+    document.getElementById('btn-open-auth').addEventListener('click', () => showModal('auth-modal', '#auth-email'));
+    document.getElementById('btn-close-auth').addEventListener('click', () => hideModal('auth-modal'));
     document.getElementById('btn-compute-both').addEventListener('click', computeChartAndConsensus);
     document.getElementById('chart-tradition').addEventListener('change', computeChartAndConsensus);
 
@@ -603,7 +652,7 @@
         });
         token = res.access_token;
         document.getElementById('btn-open-auth').textContent = res.user.full_name;
-        document.getElementById('auth-modal').classList.add('hidden');
+        hideModal('auth-modal');
         toast(`Welcome, ${res.user.full_name}!`);
       } catch (err) {
         toast(err.message);
@@ -825,6 +874,14 @@
     populateCitySelects();
     loadCatalog();
     computeChartAndConsensus();
-  </script>
+  
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {
+          // Offline support is progressive enhancement; the app remains usable online.
+        });
+      });
+    }
+</script>
 </body>
 </html>
