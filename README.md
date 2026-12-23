@@ -75,4 +75,4 @@ The existing suite is a baseline, not evidence of 100% coverage or production se
 4. Validate astrology calculations against licensed/approved ephemeris datasets.
 5. Complete PWA, accessibility, localization, observability, backup/restore and regional compliance work.
 
-See [Phase 0 architecture assessment](docs/phase-0-assessment.md) for the baseline review and outstanding production blockers.
+See [Phase 0 architecture assessment (PR #2)](https://github.com/KulkarniSiddhesh/astro-ai-app/pull/2) for the baseline review and outstanding production blockers.
