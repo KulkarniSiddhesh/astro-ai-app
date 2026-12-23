@@ -426,3 +426,17 @@ class TestSecurityAuthorizationHardening(unittest.TestCase):
         with patch.dict(os.environ, {"ENV": "production"}, clear=True):
             with self.assertRaises(RuntimeError):
                 PIIVault()
+
+
+class TestProductionPaymentSafety(unittest.TestCase):
+    def test_production_requires_real_provider_secrets(self) -> None:
+        from unittest.mock import patch
+        with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as tmp:
+            db_path = tmp.name
+        try:
+            with patch.dict(os.environ, {"ENV": "production"}, clear=True):
+                with self.assertRaises(RuntimeError):
+                    PaymentGateway(Database(db_path))
+        finally:
+            if os.path.exists(db_path):
+                os.remove(db_path)
