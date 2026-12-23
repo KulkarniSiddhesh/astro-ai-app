@@ -55,6 +55,9 @@ jobs:
       - name: Compile source
         run: python -m compileall -q src
 
+      - name: Build production container
+        run: docker build --tag astroai-ci:latest .
+
       - name: Run test suite
         env:
           ENV: test
