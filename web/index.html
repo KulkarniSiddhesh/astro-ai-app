@@ -322,6 +322,7 @@
           </select>
         </div>
         <div id="planet-table" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 text-xs"></div>
+        <div id="chart-metadata" class="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600" aria-live="polite"></div>
       </div>
     </section>
 
@@ -481,6 +482,12 @@
         document.getElementById('c-moon').textContent = `${consensus.vedic_moon} / ${consensus.western_moon}`;
         const notes = [...consensus.shared_archetypes, ...consensus.divergence_notes];
         document.getElementById('consensus-notes').innerHTML = notes.map(n => `<p>• ${escapeHtml(n)}</p>`).join('');
+        document.getElementById('chart-metadata').innerHTML = `
+          <p class="font-semibold text-slate-800">${escapeHtml(chart.calculation_engine)}</p>
+          <p class="mt-1">Ascendant: ${escapeHtml(chart.lagna_sign)} • Navamsa: ${escapeHtml(chart.navamsa_sign)}</p>
+          <p>Moon Nakshatra: ${escapeHtml(chart.moon_nakshatra)} • Birth Mahadasha: ${escapeHtml(chart.birth_mahadasha_lord)} • Current Mahadasha: ${escapeHtml(chart.active_mahadasha)}</p>
+          <p class="mt-2">${escapeHtml(chart.calculation_disclaimer)}</p>
+        `;
         document.getElementById('planet-table').innerHTML = chart.planets.map(p => `
           <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
             <p class="font-bold text-slate-900">${escapeHtml(p.planet)}</p>
