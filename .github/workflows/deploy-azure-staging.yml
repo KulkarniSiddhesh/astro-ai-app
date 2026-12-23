@@ -34,14 +34,58 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Validate immutable image tag
+      - name: Validate inputs, secrets and published image
         shell: bash
+        env:
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          GHCR_REGISTRY_USERNAME: ${{ secrets.GHCR_REGISTRY_USERNAME }}
+          GHCR_READ_PACKAGES_TOKEN: ${{ secrets.GHCR_READ_PACKAGES_TOKEN }}
+          ASTROAI_DB_ADMIN_PASSWORD: ${{ secrets.ASTROAI_DB_ADMIN_PASSWORD }}
+          ASTROAI_JWT_SECRET: ${{ secrets.ASTROAI_JWT_SECRET }}
+          ASTROAI_OTP_HMAC_SECRET: ${{ secrets.ASTROAI_OTP_HMAC_SECRET }}
+          ASTROAI_PII_MASTER_KEY_B64: ${{ secrets.ASTROAI_PII_MASTER_KEY_B64 }}
         run: |
           set -euo pipefail
           if [[ ! "$IMAGE_TAG" =~ ^[0-9a-f]{40}$ ]]; then
             echo "image_tag must be a lowercase 40-character commit SHA."
             exit 1
           fi
+
+          for name in AZURE_CLIENT_ID AZURE_TENANT_ID AZURE_SUBSCRIPTION_ID \
+            GHCR_REGISTRY_USERNAME GHCR_READ_PACKAGES_TOKEN ASTROAI_DB_ADMIN_PASSWORD \
+            ASTROAI_JWT_SECRET ASTROAI_OTP_HMAC_SECRET ASTROAI_PII_MASTER_KEY_B64; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "Required GitHub Actions secret is missing: $name"
+              exit 1
+            fi
+          done
+
+          python - <<'PY'
+          import base64
+          import os
+          for name in ("ASTROAI_JWT_SECRET", "ASTROAI_OTP_HMAC_SECRET"):
+              if len(os.environ[name].encode()) < 32:
+                  raise SystemExit(f"{name} must contain at least 32 bytes.")
+          key = os.environ["ASTROAI_PII_MASTER_KEY_B64"]
+          try:
+              decoded = base64.urlsafe_b64decode(key + "=" * (-len(key) % 4))
+          except Exception as exc:
+              raise SystemExit("ASTROAI_PII_MASTER_KEY_B64 is not valid URL-safe Base64.") from exc
+          if len(decoded) != 32:
+              raise SystemExit("ASTROAI_PII_MASTER_KEY_B64 must decode to exactly 32 bytes.")
+          PY
+
+          OWNER="$(printf '%s' "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')"
+          IMAGE="ghcr.io/$OWNER/astro-ai-app:$IMAGE_TAG"
+          printf '%s' "$GHCR_READ_PACKAGES_TOKEN" | docker login ghcr.io \
+            --username "$GHCR_REGISTRY_USERNAME" --password-stdin
+          docker manifest inspect "$IMAGE" >/dev/null
+          docker logout ghcr.io
+
+      - name: Validate infrastructure
+        run: az bicep build --file infra/azure/main.bicep
 
       - name: Azure login using GitHub OIDC
         uses: azure/login@v2
@@ -61,9 +105,12 @@ jobs:
           ASTROAI_PII_MASTER_KEY_B64: ${{ secrets.ASTROAI_PII_MASTER_KEY_B64 }}
         run: |
           set -euo pipefail
-          az bicep install
-          az bicep build --file infra/azure/main.bicep
           az group show --name "$RESOURCE_GROUP" >/dev/null
+          RESOURCE_GROUP_LOCATION="$(az group show --name "$RESOURCE_GROUP" --query location --output tsv)"
+          if [[ "$RESOURCE_GROUP_LOCATION" != "$AZURE_LOCATION" ]]; then
+            echo "Resource group location ($RESOURCE_GROUP_LOCATION) does not match requested deployment region ($AZURE_LOCATION)."
+            exit 1
+          fi
 
           OWNER="$(printf '%s' "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')"
           IMAGE="ghcr.io/$OWNER/astro-ai-app:$IMAGE_TAG"
