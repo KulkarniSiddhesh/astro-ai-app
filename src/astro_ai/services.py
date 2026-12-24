@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from uuid import uuid4
 import hashlib
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from astro_ai.db import Database
 from astro_ai.ephemeris import AstrologyChart, ZODIAC_SIGNS
@@ -26,7 +26,7 @@ class CreateHabitRequest(BaseModel):
 
 
 class SynastryRequest(BaseModel):
-    relationship_type: str = "partnership"  # marriage | cofounder | family
+    relationship_type: str = Field(default="partnership", min_length=1, max_length=32)
     person_a: AstrologyChart
     person_b: AstrologyChart
 
