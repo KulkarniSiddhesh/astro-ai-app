@@ -1,5 +1,6 @@
 import os
 import hashlib
+import ipaddress
 import logging
 import re
 import time
@@ -173,6 +174,39 @@ def create_app(db_path: str | None = None) -> FastAPI:
     auth_register_window = max(60, int(os.environ.get("AUTH_REGISTER_WINDOW_SECONDS", "3600")))
     otp_verify_limit = max(1, int(os.environ.get("OTP_VERIFY_LIMIT", "5")))
     otp_verify_window = max(60, int(os.environ.get("OTP_VERIFY_WINDOW_SECONDS", "900")))
+    trusted_proxy_networks = []
+    for configured_network in os.environ.get("TRUSTED_PROXY_CIDRS", "").split(","):
+        candidate = configured_network.strip()
+        if not candidate:
+            continue
+        try:
+            trusted_proxy_networks.append(ipaddress.ip_network(candidate, strict=False))
+        except ValueError as exc:
+            raise RuntimeError(f"Invalid TRUSTED_PROXY_CIDRS entry: {candidate}") from exc
+
+    def request_client_ip(request: Request) -> str:
+        """Use forwarding headers only when the direct peer is a trusted proxy."""
+        peer = request.client.host if request.client else None
+        if not peer:
+            return "unknown"
+        try:
+            peer_ip = ipaddress.ip_address(peer)
+        except ValueError:
+            return "unknown"
+        if not any(peer_ip in network for network in trusted_proxy_networks):
+            return str(peer_ip)
+        forwarded = request.headers.get("x-forwarded-for", "")
+        chain = []
+        if forwarded:
+            for raw_ip in forwarded.split(","):
+                try:
+                    chain.append(ipaddress.ip_address(raw_ip.strip()))
+                except ValueError:
+                    return str(peer_ip)
+        for address in reversed(chain):
+            if not any(address in network for network in trusted_proxy_networks):
+                return str(address)
+        return str(chain[0]) if chain else str(peer_ip)
 
     def consume_rate_limit(identifier: str, limit: int, window_seconds: int) -> tuple[str, int]:
         now = int(time.time())
@@ -337,7 +371,7 @@ def create_app(db_path: str | None = None) -> FastAPI:
         query = " ".join(q.split())
         if len(query) < 2:
             return []
-        client_ip = request.client.host if request.client else "unknown"
+        client_ip = request_client_ip(request)
         consume_rate_limit(f"location:{client_ip}", 30, 60)
         cache_key = query.casefold()
         now = time.monotonic()
@@ -484,7 +518,7 @@ def create_app(db_path: str | None = None) -> FastAPI:
     # --- Astrology Chart (Vedic + Western, Timezone-Aware) & AI ---
     @application.post("/v1/charts/generate", response_model=AstrologyChart)
     def create_chart(req: ChartRequest, request: Request) -> AstrologyChart:
-        client_ip = request.client.host if request.client else "unknown"
+        client_ip = request_client_ip(request)
         consume_rate_limit(f"chart:{client_ip}", 30, 60)
         try:
             return generate_chart(req)
@@ -739,7 +773,7 @@ def create_app(db_path: str | None = None) -> FastAPI:
     # --- Novel / Patent-Candidate Engines ---
     @application.post("/v1/novel/cross-tradition-consensus", response_model=ConsensusVectorResponse)
     def cross_tradition_consensus(req: ChartRequest, request: Request) -> ConsensusVectorResponse:
-        client_ip = request.client.host if request.client else "unknown"
+        client_ip = request_client_ip(request)
         consume_rate_limit(f"consensus:{client_ip}", 30, 60)
         try:
             return compute_cross_tradition_consensus(req)
