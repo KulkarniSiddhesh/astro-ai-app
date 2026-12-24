@@ -519,7 +519,7 @@ class TestSecurityAuthorizationHardening(unittest.TestCase):
         self.assertEqual(verify_response.status_code, 403)
 
     def test_deleted_account_token_is_rejected(self) -> None:
-        response = self.client.delete("/v1/privacy/account", headers=self.headers_a)
+        response = self.client.request("DELETE", "/v1/privacy/account", headers=self.headers_a, json={"current_password": "Password123!"})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(self.client.get("/v1/auth/me", headers=self.headers_a).status_code, 401)
 
