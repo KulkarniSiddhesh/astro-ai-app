@@ -235,6 +235,14 @@ class AuthService:
             preferred_language=row["preferred_language"],
         )
 
+    def verify_user_password(self, user_id: str, password: str) -> bool:
+        """Verify a fresh password challenge for a sensitive account action."""
+        with self._db.connection() as conn:
+            row = conn.execute(
+                "SELECT password_hash FROM users WHERE user_id = ?", (user_id,)
+            ).fetchone()
+        return bool(row and verify_password(password, row["password_hash"]))
+
     def login(self, req: LoginRequest) -> AuthResponse:
         email = req.email.strip().lower()
         with self._db.connection() as conn:
