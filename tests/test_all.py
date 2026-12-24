@@ -326,7 +326,20 @@ class TestGlobalPlatformEndToEnd(unittest.TestCase):
         self.assertEqual(len(export["payment_events"]), 1)
         self.assertEqual(export["ai_usage"][0]["request_count"], 3)
 
-        self.assertEqual(self.client.delete("/v1/privacy/account", headers=seeker_hdr).json()["status"], "deleted")
+        # Account erasure requires a fresh password challenge, not just a bearer token.
+        self.assertEqual(self.client.delete("/v1/privacy/account", headers=seeker_hdr).status_code, 422)
+        wrong_password = self.client.request(
+            "DELETE", "/v1/privacy/account", headers=seeker_hdr,
+            json={"current_password": "incorrect-password"},
+        )
+        self.assertEqual(wrong_password.status_code, 403)
+        erased = self.client.request(
+            "DELETE", "/v1/privacy/account", headers=seeker_hdr,
+            json={"current_password": "Password123!"},
+        )
+        self.assertEqual(erased.json()["status"], "deleted")
+        # The previously valid access token must stop working immediately after erasure.
+        self.assertEqual(self.client.get("/v1/privacy/export", headers=seeker_hdr).status_code, 401)
         with db.connection() as conn:
             self.assertIsNone(conn.execute("SELECT user_id FROM users WHERE user_id = ?", (seeker_id,)).fetchone())
             self.assertEqual(conn.execute("SELECT COUNT(*) AS n FROM bookings WHERE user_id = ?", (seeker_id,)).fetchone()["n"], 0)
@@ -506,7 +519,7 @@ class TestSecurityAuthorizationHardening(unittest.TestCase):
         self.assertEqual(verify_response.status_code, 403)
 
     def test_deleted_account_token_is_rejected(self) -> None:
-        response = self.client.delete("/v1/privacy/account", headers=self.headers_a)
+        response = self.client.request("DELETE", "/v1/privacy/account", headers=self.headers_a, json={"current_password": "Password123!"})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(self.client.get("/v1/auth/me", headers=self.headers_a).status_code, 401)
 

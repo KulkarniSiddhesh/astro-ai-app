@@ -14,6 +14,10 @@ import httpx
 from timezonefinder import TimezoneFinder
 from pydantic import BaseModel, Field
 
+
+class AccountDeletionRequest(BaseModel):
+    current_password: str = Field(min_length=1, max_length=256)
+
 from astro_ai.db import Database
 from astro_ai.observability import configure_logging, configure_tracing
 from astro_ai.auth import (
@@ -713,7 +717,11 @@ def create_app(db_path: str | None = None) -> FastAPI:
         return privacy_service.export_user_data(user.user_id)
 
     @application.delete("/v1/privacy/account")
-    def delete_account(user: TokenUser = Depends(current_user)) -> dict[str, str]:
+    def delete_account(
+        req: AccountDeletionRequest, user: TokenUser = Depends(current_user)
+    ) -> dict[str, str]:
+        if not auth_service.verify_user_password(user.user_id, req.current_password):
+            raise HTTPException(status_code=403, detail="Password verification failed")
         privacy_service.delete_user_account(user.user_id)
         return {"status": "deleted"}
 
