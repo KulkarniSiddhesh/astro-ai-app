@@ -72,7 +72,7 @@ test("production beta exposes truthful feature availability and keeps marketplac
   await page.goto("/", { waitUntil: "networkidle" });
   // These elements live inside inactive navigation panels during initial load.
   // Assert their own feature state/content rather than viewport visibility.
-  await expect(page.locator("#catalog-pilot-notice")).not.toHaveClass(/\\bhidden\\b/);
+  await expect(page.locator("#catalog-pilot-notice")).not.toHaveClass(/\bhidden\b/);
   await expect(page.locator("#catalog-pilot-notice")).toContainText(/booking is paused in the public beta/i);
   await expect(page.locator("#ai-mode-status")).toContainText(/basic chart-based fallback/i);
 });
