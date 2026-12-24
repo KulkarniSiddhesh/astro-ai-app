@@ -7,8 +7,10 @@ import os
 from datetime import datetime, timedelta, timezone
 from enum import Enum
 from uuid import uuid4
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
+from babel.numbers import get_currency_precision
 
 from astro_ai.db import Database
 from astro_ai.payments import convert_usd_to_minor, select_provider
@@ -62,6 +64,7 @@ class PujaPackage(BaseModel):
     display_currency: str = "USD"
     display_base_minor: int = 0
     display_samagri_minor: int = 0
+    currency_minor_digits: int = 2
 
 
 SEED_PUJAS: list[dict] = [
@@ -275,13 +278,22 @@ class GurujiRegisterRequest(BaseModel):
     phone: str
     country: str
     city: str
-    timezone: str = "UTC"
+    timezone: str
     languages: list[str]
     specialties: list[str]
     offers_video_epuja: bool = True
     vedic_cert_id: str
     latitude: float
     longitude: float
+
+    @field_validator("timezone")
+    @classmethod
+    def validate_timezone(cls, value: str) -> str:
+        try:
+            ZoneInfo(value)
+        except (ZoneInfoNotFoundError, ValueError) as exc:
+            raise ValueError("timezone must be a valid IANA timezone.") from exc
+        return value
 
 
 class GurujiProfile(BaseModel):
@@ -482,6 +494,7 @@ class GurujiDispatchEngine:
                     display_currency=cur,
                     display_base_minor=convert_usd_to_minor(r["base_price_usd"], cur),
                     display_samagri_minor=convert_usd_to_minor(r["samagri_kit_usd"], cur),
+                    currency_minor_digits=get_currency_precision(cur),
                 )
             )
         return results
@@ -651,9 +664,12 @@ class GurujiDispatchEngine:
 
         if req.delivery_mode == DeliveryMode.TEMPLE_SANKALP:
             options = json.loads(puja["temple_options_json"])
-            temple_loc = temple_loc or (options[0] if options else "Kashi Vishwanath")
-            meeting_url = f"https://epuja.astroai.global/temple-proof/{booking_id}"
-            status = BookingStatus.MATCHED
+            temple_loc = temple_loc or (options[0] if options else None)
+            if not temple_loc:
+                raise ValueError("A verified temple location must be selected before requesting Temple Sankalp.")
+            # A real temple proof/meeting integration is not available in this pilot.
+            meeting_url = None
+            status = BookingStatus.REQUESTED
         else:
             candidates = self.find_nearby(
                 req.latitude,
@@ -669,13 +685,18 @@ class GurujiDispatchEngine:
             guruji_name = best.guruji.name
             dist_km = best.distance_km if req.delivery_mode == DeliveryMode.IN_PERSON else 0.0
             eta_min = best.eta_minutes
-            if req.delivery_mode == DeliveryMode.LIVE_VIDEO_EPUJA:
-                meeting_url = f"https://epuja.astroai.global/live/{booking_id}"
+            # Meeting links must be provisioned by an actual video provider.
+            meeting_url = None
             status = BookingStatus.MATCHED
 
         with self._db.connection() as conn:
             if guruji_id and req.delivery_mode == DeliveryMode.IN_PERSON:
-                conn.execute("UPDATE gurujis SET available = 0 WHERE guruji_id = ?", (guruji_id,))
+                reserved = conn.execute(
+                    "UPDATE gurujis SET available = 0 WHERE guruji_id = ? AND available = 1 AND kyc_status = 'VERIFIED'",
+                    (guruji_id,),
+                )
+                if reserved.rowcount != 1:
+                    raise LookupError("The selected Guruji was just booked. Please retry to find another available provider.")
             conn.execute(
                 """
                 INSERT INTO bookings (

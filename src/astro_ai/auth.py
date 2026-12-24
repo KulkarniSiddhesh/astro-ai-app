@@ -8,10 +8,11 @@ import time
 from datetime import datetime, timezone
 from enum import Enum
 from uuid import uuid4
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
 from astro_ai.db import Database
 
@@ -28,7 +29,7 @@ class TokenUser(BaseModel):
     full_name: str
     role: UserRole
     preferred_currency: str = "USD"
-    preferred_timezone: str = "UTC"
+    preferred_timezone: str
     preferred_language: str = "English"
 
 
@@ -37,8 +38,17 @@ class RegisterRequest(BaseModel):
     full_name: str
     password: str
     preferred_currency: str = "USD"
-    preferred_timezone: str = "UTC"
+    preferred_timezone: str
     preferred_language: str = "English"
+
+    @field_validator("preferred_timezone")
+    @classmethod
+    def validate_preferred_timezone(cls, value: str) -> str:
+        try:
+            ZoneInfo(value)
+        except (ZoneInfoNotFoundError, ValueError) as exc:
+            raise ValueError("preferred_timezone must be a valid IANA timezone.") from exc
+        return value
 
 
 class LoginRequest(BaseModel):
@@ -145,7 +155,7 @@ def decode_access_token(token: str) -> TokenUser:
         full_name=payload["full_name"],
         role=UserRole(payload["role"]),
         preferred_currency=payload.get("cur", "USD"),
-        preferred_timezone=payload.get("tz", "UTC"),
+        preferred_timezone=payload.get("tz"),
         preferred_language=payload.get("lang", "English"),
     )
 

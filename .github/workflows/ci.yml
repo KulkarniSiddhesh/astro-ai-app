@@ -1,12 +1,13 @@
 name: AstroAI CI
 
+concurrency:
+  group: astroai-ci-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches:
-      - "phase0/**"
-      - "feature/**"
-      - "fix/**"
-      - "infra/**"
+      - main
   pull_request:
     branches:
       - main
@@ -35,6 +36,11 @@ jobs:
           --health-retries 5
     env:
       DATABASE_URL: postgresql://astro:astro_ci_pass@localhost:5432/astro_ai
+      ENV: test
+      PYTHONPATH: src
+      JWT_SECRET_KEY: ci-only-signing-secret-not-for-production
+      PII_MASTER_KEY_B64: MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA=
+      OTP_HMAC_SECRET: ci-only-otp-secret-not-for-production
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -64,10 +70,8 @@ jobs:
           az bicep install
           az bicep build --file infra/azure/main.bicep
 
-      - name: Run test suite
-        env:
-          ENV: test
-        run: PYTHONPATH=src python -m unittest discover -s tests -v
+      - name: Run unit and integration tests with branch coverage
+        run: python -m pytest -q --cov=src/astro_ai --cov-branch --cov-report=term-missing --cov-fail-under=75
 
       - name: Set up Node.js
         uses: actions/setup-node@v5
@@ -79,13 +83,16 @@ jobs:
           npm install --no-audit --no-fund
           npx playwright install --with-deps chromium
 
-      - name: Serve web app for browser tests
+      - name: Start the real FastAPI application for browser tests
         run: |
-          python -m http.server 8080 --bind 0.0.0.0 --directory web > /tmp/astroai-web.log 2>&1 &
-          for i in {1..30}; do
-            curl -fsS http://localhost:8080/ >/dev/null && break
+          uvicorn astro_ai.api:app --host 0.0.0.0 --port 8080 > /tmp/astroai-api.log 2>&1 &
+          for i in {1..45}; do
+            if curl -fsS http://localhost:8080/healthz >/dev/null; then
+              break
+            fi
             sleep 1
           done
+          curl -fsS http://localhost:8080/healthz
 
-      - name: Run accessibility and PWA browser tests
+      - name: Run real-application browser and accessibility tests
         run: npm run test:e2e

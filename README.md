@@ -8,8 +8,9 @@ AstroAI Global is an early-stage AI-assisted astrology and Guruji / e-Puja marke
 - PostgreSQL is the intended deployed system of record, managed through Alembic migrations.
 - SQLite remains supported for local development and isolated unit tests.
 - Birth-profile PII is encrypted with AES-256-GCM; production requires a persistent `PII_MASTER_KEY_B64`.
-- AI requests require authentication, recompute chart facts server-side, use an allowlisted chart context, redact common direct identifiers, apply provider circuit breakers and enforce a configurable daily per-user request limit (20 by default).\n- API requests emit JSON logs with correlation IDs, security headers and no-store cache policy for API responses. Optional OpenTelemetry tracing is enabled by setting an OTLP collector endpoint.\n- Stripe PaymentIntent and Razorpay order adapters, provider-specific signed webhook verification, idempotent payment-event storage, owner-scoped payment status and checkout UI are implemented. Live provider accounts, credentials, checkout flows and refund operations have not yet been exercised in a production-like merchant environment. Production direct-confirmation API is disabled; payment state is updated from verified webhooks.
-- The HTML frontend now has a PWA manifest, SVG icon and service worker app-shell cache. API/authenticated traffic is never cached. This is not full offline functionality: external CDN assets and live API workflows still require connectivity.
+- AI requests require authentication, recompute chart facts server-side, use an allowlisted chart context, redact common direct identifiers, apply provider circuit breakers and enforce a configurable daily per-user request limit (20 by default).\n- API requests emit JSON logs with correlation IDs, security headers and no-store cache policy for API responses. Optional OpenTelemetry tracing is enabled by setting an OTLP collector endpoint.\n- Stripe PaymentIntent and Razorpay order adapters, provider-specific signed webhook verification, idempotent payment-event storage, owner-scoped payment status and checkout UI are implemented. Public-beta live payments remain disabled; no customer can be charged in the current zero-cost deployment. Live provider accounts, credentials, checkout flows and refund operations have not yet been exercised in a production-like merchant environment. Production direct-confirmation API is disabled; payment state is updated from verified webhooks.
+- The HTML frontend now has a PWA manifest, SVG icon and service worker app-shell cache.
+- Global city search uses the OpenStreetMap-derived Photon geocoder with server-side IANA timezone resolution through `timezonefinder`; results are cached in-process. This is a best-effort free service, not a geocoding SLA. The UI displays OpenStreetMap attribution. API/authenticated traffic is never cached. This is not full offline functionality: external CDN assets and live API workflows still require connectivity.
 
 ## Local development (SQLite)
 
@@ -66,17 +67,23 @@ See `.env.example` for variable names. Production deployments must provide:
 
 Do not commit real credentials or production PII.
 
+## Public beta feature boundaries
+
+- The Puja catalog is preview data. Marketplace booking is disabled in the Render public beta until verified provider onboarding, scheduling, notifications, payment operations, cancellations/refunds and support processes are complete.
+- Live FX reference rates are refreshed from Frankfurter and cached for one hour. USD remains available during an upstream outage; non-USD conversion is disabled when no recent rate is available. FX rates are indicative reference rates, not a settlement quote.
+- Personalized Muhurat ranking, birth-time rectification and ritual verification endpoints are disabled until their methods, evidence provenance and expert sign-off are complete. The current cross-tradition percentage is a count of matching Ascendant/Sun/Moon signs, not a compatibility or outcome score.
+
 ## Tests and CI
 
 ```bash
-PYTHONPATH=src python -m unittest discover -s tests -v
+PYTHONPATH=src python -m pytest -q --cov=src/astro_ai --cov-branch --cov-report=term-missing --cov-fail-under=70
 npm install
 npx playwright install chromium
-python -m http.server 8080 --directory web
+ENV=test PYTHONPATH=src uvicorn astro_ai.api:app --host 0.0.0.0 --port 8080
 npm run test:e2e
 ```
 
-GitHub Actions installs dependencies, applies migrations against PostgreSQL, compiles Python source and migration scripts, builds the production container, validates Azure Bicep, runs unit/integration tests and executes Playwright + axe accessibility/PWA smoke checks. A separate workflow publishes branch/SHA-tagged images to GHCR on main. PostgreSQL integration tests are skipped when `DATABASE_URL` is not provided. The automated axe scan currently covers the initial homepage state and does not certify every interactive state as WCAG 2.2 AA.
+GitHub Actions runs on pull requests and direct pushes to `main` (avoiding duplicate feature-branch runs). It installs dependencies, applies migrations against PostgreSQL, compiles Python source and migration scripts, builds the production container, validates Azure Bicep, runs pytest with branch coverage and executes Playwright + axe browser tests against the real FastAPI app (not a static file server). The initial measured coverage gate is 75% and should be raised as the test suite grows. A separate workflow publishes branch/SHA-tagged images to GHCR on main. PostgreSQL integration tests are skipped when `DATABASE_URL` is not provided. The automated axe scan currently covers the initial homepage state and does not certify every interactive state as WCAG 2.2 AA.
 
 The existing suite is a baseline, not evidence of 100% coverage or production security. The pytest coverage threshold in `pyproject.toml` is not currently the CI acceptance gate.
 

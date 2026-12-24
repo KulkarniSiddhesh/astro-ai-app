@@ -6,6 +6,7 @@ import hmac
 import json
 import time
 from fastapi.testclient import TestClient
+from unittest.mock import patch
 
 from astro_ai.security import BirthPII, PIIVault, sanitize_for_llm, sanitize_user_question
 from astro_ai.ephemeris import ChartRequest, ChartTradition, generate_chart
@@ -76,8 +77,8 @@ class TestSecurityAndEphemeris(unittest.TestCase):
             )
 
     def test_synastry_ics_and_ai_circuit_breaker(self) -> None:
-        c1 = generate_chart(ChartRequest(birth_date="1994-06-15", birth_time="09:15", latitude=40.7, longitude=-74.0))
-        c2 = generate_chart(ChartRequest(birth_date="1992-03-10", birth_time="14:00", latitude=51.5, longitude=-0.1))
+        c1 = generate_chart(ChartRequest(birth_date="1994-06-15", birth_time="09:15", latitude=40.7, longitude=-74.0, timezone="America/New_York"))
+        c2 = generate_chart(ChartRequest(birth_date="1992-03-10", birth_time="14:00", latitude=51.5, longitude=-0.1, timezone="Europe/London"))
         syn = compute_synastry(SynastryRequest(relationship_type="cofounder", person_a=c1, person_b=c2))
         self.assertTrue(0 <= syn.compatibility_score <= 98)
         ics = build_muhurat_ics("Abhijit", "20261224", "0630", "0715", "Global test")
@@ -96,10 +97,16 @@ class TestGlobalPlatformEndToEnd(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
         self._tmp.close()
+        self.fx_patcher = patch("astro_ai.payments.get_fx_rates", return_value={
+            "USD": 1.0, "INR": 83.0, "GBP": 0.78, "EUR": 0.91,
+            "CAD": 1.36, "AUD": 1.50, "SGD": 1.33
+        })
+        self.fx_patcher.start()
         self.app = create_app(db_path=self._tmp.name)
         self.client = TestClient(self.app)
 
     def tearDown(self) -> None:
+        self.fx_patcher.stop()
         if os.path.exists(self._tmp.name):
             os.remove(self._tmp.name)
 
@@ -134,7 +141,7 @@ class TestGlobalPlatformEndToEnd(unittest.TestCase):
         # Server-side admin promotion (never via public register API)
         admin_reg = self.client.post(
             "/v1/auth/register",
-            json={"email": "ops@astroai.global", "full_name": "Ops Admin", "password": "Password123!"},
+            json={"email": "ops@astroai.global", "full_name": "Ops Admin", "password": "Password123!", "preferred_timezone": "Asia/Kolkata"},
         )
         AuthService(Database(self._tmp.name)).promote_to_admin("ops@astroai.global")
         admin_login = self.client.post(
@@ -145,7 +152,7 @@ class TestGlobalPlatformEndToEnd(unittest.TestCase):
         # Global Guruji onboarding (London) + Admin KYC verification
         g_user = self.client.post(
             "/v1/auth/register",
-            json={"email": "priest.uk@astroai.global", "full_name": "Pandit Sharma", "password": "Password123!"},
+            json={"email": "priest.uk@astroai.global", "full_name": "Pandit Sharma", "password": "Password123!", "preferred_timezone": "Europe/London"},
         ).json()
         g_hdr = {"Authorization": f"Bearer {g_user['access_token']}"}
         guru = self.client.post(
@@ -187,7 +194,7 @@ class TestGlobalPlatformEndToEnd(unittest.TestCase):
             },
         ).json()
         self.assertEqual(usd_booking["payment_provider"], "stripe")
-        self.assertIn("https://epuja.astroai.global/live/", usd_booking["meeting_url"])
+        self.assertIsNone(usd_booking["meeting_url"])
         self.assertRegex(usd_booking["customer_otp"], r"^\d{6}$")
         otp_path = f"/v1/guruji/bookings/{usd_booking['booking_id']}/verify-otp"
         db = Database(self._tmp.name)
@@ -246,6 +253,7 @@ class TestGlobalPlatformEndToEnd(unittest.TestCase):
                 "delivery_mode": "TEMPLE_SANKALP",
                 "currency": "INR",
                 "address": "Global Sankalp",
+                "temple_location": "Kashi Vishwanath",
             },
         ).json()
         self.assertEqual(inr_booking["payment_provider"], "razorpay")
@@ -283,7 +291,7 @@ class TestGlobalPlatformEndToEnd(unittest.TestCase):
         checked = self.client.post(f"/v1/habits/{habit['habit_id']}/checkin", headers=seeker_hdr).json()
         self.assertEqual(checked["completed_days"], 1)
 
-        ics_res = self.client.get("/v1/calendar/muhurat.ics")
+        ics_res = self.client.get("/v1/calendar/muhurat.ics", params={"date": "20261224", "start": "0630", "end": "0715"})
         self.assertEqual(ics_res.status_code, 200)
         self.assertIn("BEGIN:VCALENDAR", ics_res.text)
 
@@ -365,9 +373,9 @@ class TestNovelEngines(unittest.TestCase):
             )
         )
         self.assertEqual(len(por.merkle_root_sha256), 64)
-        self.assertEqual(por.verification_status, "TAMPER_EVIDENT_SIGNED")
+        self.assertEqual(por.verification_status, "UNVERIFIED_MANIFEST")
 
-    def test_decision_window_simulator_and_btr(self) -> None:
+    def test_unvalidated_muhurat_and_rectification_are_not_available(self) -> None:
         from astro_ai.novel_engine import (
             BirthTimeRectificationRequest,
             DecisionWindowRequest,
@@ -378,32 +386,34 @@ class TestNovelEngines(unittest.TestCase):
         chart = generate_chart(
             ChartRequest(birth_date="1994-06-15", birth_time="09:15", latitude=40.71, longitude=-74.00, timezone="America/New_York")
         )
-        dw = simulate_decision_windows(
-            DecisionWindowRequest(event_type="business_launch", start_date="2026-12-24", days=14, birth_chart=chart)
-        )
-        self.assertEqual(len(dw.top_windows), 3)
-        self.assertGreaterEqual(dw.top_windows[0].score, dw.top_windows[1].score)
-
-        btr = rectify_birth_time(
-            BirthTimeRectificationRequest(
-                birth_date="1994-06-15",
-                window_start_hhmm="07:00",
-                window_end_hhmm="11:00",
-                latitude=40.71,
-                longitude=-74.00,
-                timezone="America/New_York",
-                milestones=[
-                    LifeMilestone(category="career", year=2021),
-                    LifeMilestone(category="relocation", year=2023),
-                ],
+        with self.assertRaises(NotImplementedError):
+            simulate_decision_windows(
+                DecisionWindowRequest(event_type="business_launch", start_date="2026-12-24", days=14, birth_chart=chart)
             )
-        )
-        self.assertGreaterEqual(btr.confidence_score, 0.55)
-        self.assertGreaterEqual(len(btr.candidates), 1)
+        with self.assertRaises(NotImplementedError):
+            rectify_birth_time(
+                BirthTimeRectificationRequest(
+                    birth_date="1994-06-15",
+                    window_start_hhmm="07:00",
+                    window_end_hhmm="11:00",
+                    latitude=40.71,
+                    longitude=-74.00,
+                    timezone="America/New_York",
+                    milestones=[
+                        LifeMilestone(category="career", year=2021),
+                        LifeMilestone(category="relocation", year=2023),
+                    ],
+                )
+            )
 
 
 class TestSecurityAuthorizationHardening(unittest.TestCase):
     def setUp(self) -> None:
+        self.fx_patcher = patch("astro_ai.payments.get_fx_rates", return_value={
+            "USD": 1.0, "INR": 83.0, "GBP": 0.78, "EUR": 0.91,
+            "CAD": 1.36, "AUD": 1.50, "SGD": 1.33
+        })
+        self.fx_patcher.start()
         self._tmp = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
         self._tmp.close()
         self.client = TestClient(create_app(db_path=self._tmp.name))
@@ -413,13 +423,14 @@ class TestSecurityAuthorizationHardening(unittest.TestCase):
         self.headers_b = {"Authorization": f"Bearer {self.user_b['access_token']}"}
 
     def tearDown(self) -> None:
+        self.fx_patcher.stop()
         if os.path.exists(self._tmp.name):
             os.remove(self._tmp.name)
 
     def _register(self, email: str) -> dict:
         response = self.client.post(
             "/v1/auth/register",
-            json={"email": email, "full_name": "Test User", "password": "Password123!"},
+            json={"email": email, "full_name": "Test User", "password": "Password123!", "preferred_timezone": "Asia/Kolkata"},
         )
         self.assertEqual(response.status_code, 200)
         return response.json()
@@ -431,7 +442,7 @@ class TestSecurityAuthorizationHardening(unittest.TestCase):
             client = TestClient(app)
             response = client.post(
                 "/v1/auth/register",
-                json={"email": "ops@example.com", "full_name": "Unverified", "password": "Password123!"},
+                json={"email": "ops@example.com", "full_name": "Unverified", "password": "Password123!", "preferred_timezone": "Asia/Kolkata"},
             )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["user"]["role"], "seeker")
@@ -456,6 +467,7 @@ class TestSecurityAuthorizationHardening(unittest.TestCase):
                 "delivery_mode": "TEMPLE_SANKALP",
                 "currency": "INR",
                 "address": "Test address",
+                "temple_location": "Kashi Vishwanath",
             },
         )
         self.assertEqual(booking_response.status_code, 200)
@@ -506,14 +518,18 @@ class TestSecurityAuthorizationHardening(unittest.TestCase):
 
 
 class TestProductionPaymentSafety(unittest.TestCase):
-    def test_production_requires_real_provider_secrets(self) -> None:
+    def test_production_requires_secrets_only_when_live_payments_are_enabled(self) -> None:
         from unittest.mock import patch
         with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as tmp:
             db_path = tmp.name
         try:
-            with patch.dict(os.environ, {"ENV": "production"}, clear=True):
+            with patch.dict(os.environ, {"ENV": "production", "RAZORPAY_LIVE_API": "1"}, clear=True):
                 with self.assertRaises(RuntimeError):
                     PaymentGateway(Database(db_path))
+            with patch.dict(os.environ, {"ENV": "production", "RAZORPAY_LIVE_API": "0", "STRIPE_LIVE_API": "0"}, clear=True):
+                gateway = PaymentGateway(Database(db_path))
+                self.assertFalse(gateway.razorpay_key_id)
+                self.assertFalse(gateway.stripe_publishable_key)
         finally:
             if os.path.exists(db_path):
                 os.remove(db_path)
@@ -528,7 +544,7 @@ class TestPostgreSQLPersistence(unittest.TestCase):
         auth = AuthService(db)
         registered = auth.register(
             __import__("astro_ai.auth", fromlist=["RegisterRequest"]).RegisterRequest(
-                email=email, full_name="PostgreSQL Test", password="StrongTestPassword123!"
+                email=email, full_name="PostgreSQL Test", password="StrongTestPassword123!", preferred_timezone="Asia/Kolkata"
             )
         )
         with db.connection() as conn:
@@ -542,17 +558,23 @@ class TestPostgreSQLPersistence(unittest.TestCase):
 
 class TestPaymentWebhookReconciliation(unittest.TestCase):
     def setUp(self) -> None:
+        self.fx_patcher = patch("astro_ai.payments.get_fx_rates", return_value={
+            "USD": 1.0, "INR": 83.0, "GBP": 0.78, "EUR": 0.91,
+            "CAD": 1.36, "AUD": 1.50, "SGD": 1.33
+        })
+        self.fx_patcher.start()
         self._tmp = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
         self._tmp.close()
         self.client = TestClient(create_app(db_path=self._tmp.name))
         registered = self.client.post(
             "/v1/auth/register",
-            json={"email": "webhook-owner@example.com", "full_name": "Webhook Owner", "password": "Password123!"},
+            json={"email": "webhook-owner@example.com", "full_name": "Webhook Owner", "password": "Password123!", "preferred_timezone": "Asia/Kolkata"},
         ).json()
         self.headers = {"Authorization": f"Bearer {registered['access_token']}"}
         self.gateway = PaymentGateway(Database(self._tmp.name))
 
     def tearDown(self) -> None:
+        self.fx_patcher.stop()
         if os.path.exists(self._tmp.name):
             os.remove(self._tmp.name)
 
@@ -565,6 +587,7 @@ class TestPaymentWebhookReconciliation(unittest.TestCase):
                 "delivery_mode": "TEMPLE_SANKALP",
                 "currency": currency,
                 "address": "Webhook test",
+                "temple_location": "Kashi Vishwanath",
             },
         ).json()
         order = self.client.post(

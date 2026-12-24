@@ -3,12 +3,14 @@ import hmac
 import json
 import os
 import time
+import threading
 from datetime import datetime, timezone
 from enum import Enum
 from uuid import uuid4
 
 import httpx
 from pydantic import BaseModel
+from babel.numbers import get_currency_precision
 
 from astro_ai.db import Database
 
@@ -18,43 +20,68 @@ class PaymentProvider(str, Enum):
     RAZORPAY = "razorpay"
 
 
-# Baseline FX rates relative to 1 USD (override via live FX feed in production)
-FX_RATES_FROM_USD: dict[str, float] = {
-    "USD": 1.0,
-    "INR": 84.0,
-    "GBP": 0.79,
-    "EUR": 0.92,
-    "CAD": 1.38,
-    "AUD": 1.52,
-    "SGD": 1.34,
-    "AED": 3.67,
-}
+# Rates are refreshed from the free Frankfurter reference-rate API. Never
+# silently price a transaction using a baked-in or indefinitely stale rate.
+FX_RATES_FROM_USD: dict[str, float] = {"USD": 1.0}
+_FX_RATES_UPDATED_AT = 0.0
+_FX_RATES_LOCK = threading.Lock()
+_PAYMENT_SUPPORTED_CURRENCIES = {"USD", "INR", "GBP", "EUR", "CAD", "AUD", "SGD"}
 
-CURRENCY_SYMBOLS: dict[str, str] = {
-    "USD": "$",
-    "INR": "₹",
-    "GBP": "£",
-    "EUR": "€",
-    "CAD": "C$",
-    "AUD": "A$",
-    "SGD": "S$",
-    "AED": "AED ",
-}
 
+def get_fx_rates() -> dict[str, float]:
+    global _FX_RATES_UPDATED_AT
+    now = time.monotonic()
+    with _FX_RATES_LOCK:
+        if now - _FX_RATES_UPDATED_AT < 3600 and len(FX_RATES_FROM_USD) > 1:
+            return dict(FX_RATES_FROM_USD)
+        try:
+            response = httpx.get(
+                "https://api.frankfurter.dev/v1/latest",
+                params={"base": "USD"},
+                headers={"User-Agent": "AstroAI-Global/2.0 (currency reference rates)"},
+                timeout=5.0,
+            )
+            response.raise_for_status()
+            payload = response.json()
+            source_rates = payload.get("rates") or {}
+            refreshed = {"USD": 1.0}
+            for currency, value in source_rates.items():
+                if (
+                    isinstance(currency, str)
+                    and len(currency) == 3
+                    and currency.isalpha()
+                    and isinstance(value, (int, float))
+                    and value > 0
+                ):
+                    refreshed[currency.upper()] = float(value)
+            if len(refreshed) < 2:
+                raise ValueError("FX provider returned no supported reference rates.")
+            FX_RATES_FROM_USD.clear()
+            FX_RATES_FROM_USD.update(refreshed)
+            _FX_RATES_UPDATED_AT = now
+        except (httpx.HTTPError, ValueError, TypeError) as exc:
+            if len(FX_RATES_FROM_USD) > 1 and now - _FX_RATES_UPDATED_AT < 259200:
+                return dict(FX_RATES_FROM_USD)
+            # USD is the base currency and needs no external conversion rate.
+            return {"USD": 1.0}
+        return dict(FX_RATES_FROM_USD)
 
 def select_provider(currency: str) -> PaymentProvider:
     cur = currency.upper()
-    if cur not in FX_RATES_FROM_USD:
-        raise ValueError(f"Unsupported currency: {cur}")
+    rates = get_fx_rates()
+    if cur not in _PAYMENT_SUPPORTED_CURRENCIES or cur not in rates:
+        raise ValueError(f"Payments are not enabled for currency: {cur}")
     return PaymentProvider.RAZORPAY if cur == "INR" else PaymentProvider.STRIPE
 
 
 def convert_usd_to_minor(amount_usd: float, currency: str) -> int:
     cur = currency.upper()
-    if cur not in FX_RATES_FROM_USD:
+    rates = get_fx_rates()
+    if cur not in rates:
         raise ValueError(f"Unsupported currency: {cur}")
-    converted = amount_usd * FX_RATES_FROM_USD[cur]
-    return int(round(converted * 100))
+    converted = amount_usd * rates[cur]
+    minor_digits = get_currency_precision(cur)
+    return int(round(converted * (10 ** minor_digits)))
 
 
 class CreateOrderRequest(BaseModel):
@@ -80,7 +107,7 @@ class VerifyPaymentRequest(BaseModel):
 
 
 class PaymentGateway:
-    """Global multi-currency payment router: Razorpay (INR) + Stripe (USD/GBP/EUR/CAD/AUD/SGD/AED)."""
+    """Global multi-currency payment router: Razorpay (INR) + Stripe for the explicitly supported currencies."""
 
     def __init__(
         self,

@@ -3,12 +3,15 @@ import hashlib
 import logging
 import re
 import time
+import threading
 from uuid import uuid4
 from pathlib import Path
 from datetime import datetime, timezone
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse
+import httpx
+from timezonefinder import TimezoneFinder
 from pydantic import BaseModel, Field
 
 from astro_ai.db import Database
@@ -39,7 +42,7 @@ from astro_ai.guruji import (
 )
 from astro_ai.payments import (
     CreateOrderRequest,
-    FX_RATES_FROM_USD,
+    get_fx_rates,
     PaymentGateway,
     PaymentOrderResponse,
     PaymentProvider,
@@ -97,9 +100,24 @@ def create_app(db_path: str | None = None) -> FastAPI:
         )
     ).resolve()
     web_index = web_root / "index.html"
+    location_cache: dict[str, tuple[float, list[dict]]] = {}
+    location_cache_lock = threading.Lock()
+    location_last_upstream_request = 0.0
+    timezone_finder = TimezoneFinder()
+    marketplace_booking_enabled = os.environ.get(
+        "MARKETPLACE_BOOKING_ENABLED",
+        "0" if os.environ.get("ENV", "development").lower() == "production" else "1",
+    ) == "1"
 
     configure_logging()
-    application = FastAPI(title="AstroAI Global + Guruji & E-Puja Platform", version="2.0.0")
+    production_mode = os.environ.get("ENV", "development").lower() == "production"
+    application = FastAPI(
+        title="AstroAI Global + Guruji & E-Puja Platform",
+        version="2.0.0",
+        docs_url=None if production_mode else "/docs",
+        redoc_url=None if production_mode else "/redoc",
+        openapi_url=None if production_mode else "/openapi.json",
+    )
     http_logger = logging.getLogger("astroai.http")
 
     @application.middleware("http")
@@ -274,9 +292,111 @@ def create_app(db_path: str | None = None) -> FastAPI:
             raise HTTPException(status_code=503, detail="Database readiness check failed") from exc
         return {"status": "ok", "version": "2.0.0"}
 
+    @application.get("/v1/config/features")
+    def list_features() -> dict[str, bool]:
+        ai_provider_configured = bool(
+            (os.environ.get("LLM_API_KEY") and os.environ.get("LLM_API_URL"))
+            or (os.environ.get("FALLBACK_LLM_API_KEY") and os.environ.get("FALLBACK_LLM_API_URL"))
+        )
+        return {
+            "marketplace_booking_enabled": marketplace_booking_enabled,
+            "ai_provider_configured": ai_provider_configured,
+        }
+
+    @application.get("/v1/locations/search")
+    def search_locations(request: Request, q: str = Query(min_length=2, max_length=100)) -> list[dict[str, str | float]]:
+        """Search global settlements using OpenStreetMap-derived Photon data.
+
+        Results are cached in-process to reduce upstream traffic. The public pilot
+        must retain OpenStreetMap attribution and treat this free geocoder as a
+        best-effort dependency, not an availability SLA.
+        """
+        nonlocal location_last_upstream_request
+        query = " ".join(q.split())
+        if len(query) < 2:
+            return []
+        client_ip = request.client.host if request.client else "unknown"
+        consume_rate_limit(f"location:{client_ip}", 30, 60)
+        cache_key = query.casefold()
+        now = time.monotonic()
+        with location_cache_lock:
+            cached = location_cache.get(cache_key)
+            if cached and now - cached[0] < 21600:
+                return cached[1]
+            if now - location_last_upstream_request < 1.0:
+                raise HTTPException(status_code=429, detail="Please wait a moment before searching again.")
+            location_last_upstream_request = now
+
+        try:
+            response = httpx.get(
+                "https://photon.komoot.io/api/",
+                params=[("q", query), ("limit", "8"), ("lang", "en"), ("layer", "city"), ("layer", "locality")],
+                headers={"User-Agent": "AstroAI-Global/2.0 (global city search)"},
+                timeout=6.0,
+            )
+            response.raise_for_status()
+            payload = response.json()
+        except (httpx.HTTPError, ValueError) as exc:
+            raise HTTPException(
+                status_code=503,
+                detail="Global location search is temporarily unavailable. Please try again.",
+            ) from exc
+
+        results: list[dict[str, str | float]] = []
+        for feature in payload.get("features", []):
+            properties = feature.get("properties") or {}
+            geometry = feature.get("geometry") or {}
+            coordinates = geometry.get("coordinates") or []
+            if len(coordinates) < 2:
+                continue
+            place_type = str(
+                properties.get("type")
+                or (properties.get("osm_value") if properties.get("osm_key") == "place" else "")
+            ).casefold()
+            if place_type not in {"city", "town", "village", "municipality", "locality", "hamlet"}:
+                continue
+            city_name = properties.get("city") or properties.get("name")
+            country = properties.get("country")
+            if not city_name or not country:
+                continue
+            try:
+                longitude, latitude = float(coordinates[0]), float(coordinates[1])
+                if not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
+                    continue
+                timezone_name = timezone_finder.timezone_at(lat=latitude, lng=longitude)
+            except (TypeError, ValueError):
+                continue
+            if not timezone_name:
+                continue
+            state = properties.get("state")
+            label_parts = [str(city_name)]
+            if state and str(state).casefold() != str(city_name).casefold():
+                label_parts.append(str(state))
+            label_parts.append(str(country))
+            results.append({
+                "id": f"{latitude:.5f}:{longitude:.5f}",
+                "label": ", ".join(label_parts),
+                "city": str(city_name),
+                "country": str(country),
+                "country_code": str(properties.get("countrycode") or "").upper(),
+                "latitude": latitude,
+                "longitude": longitude,
+                "timezone": timezone_name,
+            })
+
+        with location_cache_lock:
+            if len(location_cache) >= 256:
+                oldest_key = min(location_cache, key=lambda key: location_cache[key][0])
+                location_cache.pop(oldest_key, None)
+            location_cache[cache_key] = (now, results)
+        return results
+
     @application.get("/v1/config/currencies")
     def list_currencies() -> dict[str, float]:
-        return FX_RATES_FROM_USD
+        try:
+            return get_fx_rates()
+        except RuntimeError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
 
     # --- Auth Routes (Privilege-escalation hardened) ---
     @application.post("/v1/auth/register", response_model=AuthResponse)
@@ -330,7 +450,9 @@ def create_app(db_path: str | None = None) -> FastAPI:
 
     # --- Astrology Chart (Vedic + Western, Timezone-Aware) & AI ---
     @application.post("/v1/charts/generate", response_model=AstrologyChart)
-    def create_chart(req: ChartRequest) -> AstrologyChart:
+    def create_chart(req: ChartRequest, request: Request) -> AstrologyChart:
+        client_ip = request.client.host if request.client else "unknown"
+        consume_rate_limit(f"chart:{client_ip}", 30, 60)
         try:
             return generate_chart(req)
         except ValueError as exc:
@@ -352,9 +474,9 @@ def create_app(db_path: str | None = None) -> FastAPI:
     @application.get("/v1/calendar/muhurat.ics", response_class=PlainTextResponse)
     def export_muhurat_ics(
         title: str = Query(default="Auspicious Muhurat Window"),
-        date: str = Query(default="20261224"),
-        start: str = Query(default="0630"),
-        end: str = Query(default="0715"),
+        date: str = Query(min_length=8, max_length=8, pattern=r"^\d{8}$"),
+        start: str = Query(min_length=4, max_length=4, pattern=r"^\d{4}$"),
+        end: str = Query(min_length=4, max_length=4, pattern=r"^\d{4}$"),
         description: str = Query(default="Personalized AstroAI Muhurat reminder"),
     ) -> PlainTextResponse:
         ics = build_muhurat_ics(title, date, start, end, description)
@@ -465,6 +587,11 @@ def create_app(db_path: str | None = None) -> FastAPI:
     def book_guruji(
         req: PujaBookingRequest, user: TokenUser = Depends(current_user)
     ) -> PujaBooking:
+        if not marketplace_booking_enabled:
+            raise HTTPException(
+                status_code=503,
+                detail="Puja booking is paused in the public beta until verified provider, scheduling, notification and payment operations are enabled.",
+            )
         try:
             return guruji_engine.create_booking(user.user_id, req)
         except KeyError as exc:
@@ -574,7 +701,9 @@ def create_app(db_path: str | None = None) -> FastAPI:
 
     # --- Novel / Patent-Candidate Engines ---
     @application.post("/v1/novel/cross-tradition-consensus", response_model=ConsensusVectorResponse)
-    def cross_tradition_consensus(req: ChartRequest) -> ConsensusVectorResponse:
+    def cross_tradition_consensus(req: ChartRequest, request: Request) -> ConsensusVectorResponse:
+        client_ip = request.client.host if request.client else "unknown"
+        consume_rate_limit(f"consensus:{client_ip}", 30, 60)
         try:
             return compute_cross_tradition_consensus(req)
         except ValueError as exc:
@@ -591,21 +720,24 @@ def create_app(db_path: str | None = None) -> FastAPI:
     def proof_of_ritual(
         req: ProofOfRitualRequest, _user: TokenUser = Depends(current_user)
     ) -> ProofOfRitualCertificate:
-        return generate_proof_of_ritual(req)
+        raise HTTPException(
+            status_code=501,
+            detail="Ritual verification is not available: media provenance, consent and trusted digital signing are not implemented.",
+        )
 
     @application.post("/v1/ai/decision-windows", response_model=DecisionWindowResponse)
     def decision_windows(req: DecisionWindowRequest) -> DecisionWindowResponse:
-        try:
-            return simulate_decision_windows(req)
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=501,
+            detail="Personalized Muhurat ranking is disabled until astronomical transit and location-specific Panchang validation is complete.",
+        )
 
     @application.post("/v1/ai/rectify-birth-time", response_model=BirthTimeRectificationResponse)
     def btr_rectify(req: BirthTimeRectificationRequest) -> BirthTimeRectificationResponse:
-        try:
-            return rectify_birth_time(req)
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=501,
+            detail="Birth-time rectification is disabled until the milestone-scoring method is independently validated.",
+        )
 
     configure_tracing(application)
     return application

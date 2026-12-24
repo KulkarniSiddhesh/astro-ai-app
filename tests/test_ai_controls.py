@@ -66,7 +66,7 @@ class TestAIUsageQuota(unittest.TestCase):
         self.client = TestClient(create_app(db_path=self._tmp.name))
         registered = self.client.post(
             "/v1/auth/register",
-            json={"email": "ai-user@example.com", "full_name": "AI User", "password": "Password123!"},
+            json={"email": "ai-user@example.com", "full_name": "AI User", "password": "Password123!", "preferred_timezone": "Asia/Kolkata"},
         ).json()
         self.headers = {"Authorization": f"Bearer {registered['access_token']}"}
         self.chart_request = {

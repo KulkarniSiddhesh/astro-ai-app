@@ -21,7 +21,7 @@ class TestAuthenticationRateLimits(unittest.TestCase):
         self.password = "StrongPassword123!"
         self.client.post(
             "/v1/auth/register",
-            json={"email": self.email, "full_name": "Rate Limit User", "password": self.password},
+            json={"email": self.email, "full_name": "Rate Limit User", "password": self.password, "preferred_timezone": "Asia/Kolkata"},
         )
 
     def tearDown(self):

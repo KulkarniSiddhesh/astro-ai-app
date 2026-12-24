@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#312e81" />
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
-  <title>AstroAI Global — Clarity, Vedic & Western Insights, & Verified Pujas</title>
+  <title>AstroAI Global — Vedic and Western Astrology Insights</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://js.stripe.com/v3/"></script>
   <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
@@ -28,7 +28,7 @@
         <div class="w-9 h-9 rounded-xl bg-indigo-900 text-amber-300 flex items-center justify-center font-bold text-lg shadow-sm">ॐ</div>
         <div>
           <span class="block text-base font-bold text-slate-900 leading-tight">AstroAI Global</span>
-          <span class="block text-[11px] text-slate-500">Calm Clarity • Verified Pujas</span>
+          <span class="block text-[11px] text-slate-500">Calm Clarity • Global Astrology</span>
         </div>
       </button>
 
@@ -144,7 +144,7 @@
           </div>
           <div>
             <label for="bm-city" class="block text-xs font-semibold text-slate-700">Your City</label>
-            <select id="bm-city" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white"></select>
+            <div class="relative"><input id="bm-city" type="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="bm-city-results" autocomplete="off" placeholder="Search city or town worldwide" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" /><div id="bm-city-results" role="listbox" class="hidden absolute z-40 mt-1 max-h-56 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-lg"></div></div>
           </div>
         </div>
 
@@ -189,7 +189,7 @@
             </span>
             <h1 class="text-2xl sm:text-3xl font-bold tracking-tight">Calm, Verifiable Cosmic Clarity — Anywhere in the World.</h1>
             <p class="text-sm text-indigo-100 max-w-xl">
-              Compare your <strong>Vedic (Sidereal)</strong> and <strong>Western (Tropical)</strong> charts side by side, ask our zero-PII AI guide, or book a verified Guruji for an in-person Puja, Live Video E-Puja, or Temple Sankalp.
+              Compare your <strong>Vedic (Sidereal)</strong> and <strong>Western (Tropical)</strong> charts side by side, ask our privacy-conscious AI guide, or explore Puja and Guruji partner options. Marketplace bookings are not yet enabled in the public beta.
             </p>
             <div class="flex flex-wrap gap-2 pt-1">
               <button data-quick-ask="What is my strongest focus area this week based on my chart?" type="button" class="quick-chip text-xs bg-white/10 hover:bg-white/20 border border-white/15 px-3 py-1.5 rounded-full transition">✨ Weekly focus</button>
@@ -207,15 +207,15 @@
             <div class="grid grid-cols-2 gap-2.5">
               <div>
                 <label for="birth-date" class="block text-[11px] font-semibold text-slate-600">Birth Date</label>
-                <input id="birth-date" type="date" value="1994-06-15" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+                <input id="birth-date" type="date" required autocomplete="bday" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs" />
               </div>
               <div>
                 <label for="birth-time" class="block text-[11px] font-semibold text-slate-600">Birth Time</label>
-                <input id="birth-time" type="time" value="09:15" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+                <input id="birth-time" type="time" required class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs" />
               </div>
               <div class="col-span-2">
                 <label for="birth-city" class="block text-[11px] font-semibold text-slate-600">Birth City (auto-sets timezone & coordinates)</label>
-                <select id="birth-city" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs bg-white"></select>
+                <div class="relative"><input id="birth-city" type="search" required role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="birth-city-results" autocomplete="off" placeholder="Search any city worldwide" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs bg-white" /><div id="birth-city-results" role="listbox" class="hidden absolute z-40 mt-1 max-h-56 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-lg"></div></div><p class="text-[10px] text-slate-500 mt-1">Location search by OpenStreetMap contributors.</p>
               </div>
               <div class="col-span-2">
                 <label for="birth-fold" class="block text-[11px] font-semibold text-slate-600">Repeated local time during daylight-saving change (only if applicable)</label>
@@ -238,8 +238,8 @@
         <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
           <div class="flex items-center justify-between">
             <div>
-              <h3 class="text-sm font-bold text-slate-900">Cross-Tradition Consensus</h3>
-              <p class="text-[11px] text-slate-500">Where Vedic Sidereal & Western Tropical agree</p>
+              <h3 class="text-sm font-bold text-slate-900">Cross-Tradition Comparison</h3>
+              <p class="text-[11px] text-slate-500">Side-by-side Vedic Sidereal and Western Tropical placements</p>
             </div>
             <span id="consensus-badge" class="text-xs font-bold px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-900">--</span>
           </div>
@@ -263,17 +263,15 @@
             Click <strong>Generate Vedic + Western Insights</strong> above to see your side-by-side breakdown.
           </div>
 
-          <div class="flex items-center justify-between pt-2 border-t border-slate-100">
-            <span class="text-xs text-slate-600">Today's Abhijit Muhurat</span>
-            <a href="/v1/calendar/muhurat.ics" class="text-xs font-semibold text-indigo-900 hover:underline">Add to Calendar (.ics) →</a>
-          </div>
+          <p class="border-t border-slate-100 pt-3 text-[11px] text-slate-500">Personalized Muhurat recommendations and calendar export are temporarily unavailable while the calculation method is validated.</p>
         </div>
 
         <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col h-[420px]">
           <div class="flex items-center justify-between pb-3 border-b border-slate-100">
             <div>
               <h3 class="text-sm font-bold text-slate-900">AI Astrology Companion</h3>
-              <p class="text-[11px] text-slate-500">Direct identifiers redacted where detected • Grounded in server-computed chart facts • 20 questions/day</p>
+              <p id="ai-mode-status" class="text-[11px] text-amber-700">AI model not configured — basic chart-based fallback only.</p>
+               <p class="text-[11px] text-slate-500">Direct identifiers are redacted where detected • Grounded in server-computed chart facts • Limited daily beta usage</p>
             </div>
             <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">Non-Fear-Mongering</span>
           </div>
@@ -285,7 +283,7 @@
           </div>
 
           <div class="flex gap-2 pt-3 border-t border-slate-100">
-            <input id="chat-input" aria-label="Ask the astrology companion a question" type="text" placeholder="Ask about career timing, relationships, or a Puja Muhurat..." class="flex-1 rounded-xl border border-slate-300 px-3.5 py-2.5 text-xs sm:text-sm focus:ring-2 focus:ring-indigo-600 focus:outline-none" />
+            <input id="chat-input" aria-label="Ask the astrology companion a question" type="text" placeholder="Ask a reflective question about your chart..." class="flex-1 rounded-xl border border-slate-300 px-3.5 py-2.5 text-xs sm:text-sm focus:ring-2 focus:ring-indigo-600 focus:outline-none" />
             <button id="btn-ask-ai" type="button" class="px-4 py-2.5 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-white text-xs sm:text-sm font-semibold">Ask</button>
           </div>
         </div>
@@ -296,7 +294,7 @@
     <section id="view-pujas" class="hidden space-y-5 fade-in">
       <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 class="text-lg font-bold text-slate-900">Book a Verified Puja or E-Puja</h2>
+          <h2 class="text-lg font-bold text-slate-900">Explore Puja & E-Puja options</h2>
           <p class="text-xs text-slate-500 mt-0.5">Choose In-Person Guruji, Live Video E-Puja (worldwide), or Temple Sankalp with cryptographic Proof-of-Ritual.</p>
         </div>
         <div class="flex flex-wrap gap-2">
@@ -316,6 +314,7 @@
         </div>
       </div>
 
+      <p id="catalog-pilot-notice" class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">Catalogue preview. Booking is paused in the public beta while provider verification, scheduling, notifications and live payment operations are completed.</p>
       <div id="catalog-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
     </section>
 
@@ -344,6 +343,12 @@
         <p class="text-xs text-slate-500">Calm daily practices linked to your active planetary cycle.</p>
         <div class="flex gap-2">
           <input id="habit-title" aria-label="New habit title" type="text" placeholder="E.g., 10-min morning breathwork" class="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          <select id="habit-planet" aria-label="Habit focus" class="rounded-xl border border-slate-300 px-3 py-2 text-sm">
+            <option value="General">General focus</option>
+            <option value="Sun">Sun</option><option value="Moon">Moon</option><option value="Mars">Mars</option>
+            <option value="Mercury">Mercury</option><option value="Jupiter">Jupiter</option><option value="Venus">Venus</option>
+            <option value="Saturn">Saturn</option><option value="Rahu">Rahu</option><option value="Ketu">Ketu</option>
+          </select>
           <select id="habit-days" aria-label="Habit duration" class="rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white">
             <option value="21">21d</option>
             <option value="40">40d</option>
@@ -385,14 +390,14 @@
     <!-- SECONDARY: GURUJI PARTNER & ADMIN KYC VIEW -->
     <section id="view-partner" class="hidden max-w-3xl mx-auto space-y-6 fade-in">
       <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
-        <h2 class="text-lg font-bold text-slate-900">Register as a Verified Guruji Partner</h2>
-        <p class="text-xs text-slate-500">Perform In-Person ceremonies in your city and Live Video E-Pujas for families worldwide.</p>
+        <h2 class="text-lg font-bold text-slate-900">Apply to become a Guruji partner (KYC required)</h2>
+        <p class="text-xs text-slate-500">Submit your details for future partner onboarding. Customer bookings are not enabled in this public beta.</p>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <input id="g-name" aria-label="Guruji full name" type="text" placeholder="Full Name" class="rounded-xl border border-slate-300 px-3 py-2 text-sm" />
           <input id="g-phone" aria-label="Guruji phone number with country code" type="text" placeholder="Phone (with country code)" class="rounded-xl border border-slate-300 px-3 py-2 text-sm" />
-          <select id="g-city" aria-label="Guruji city" class="rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white"></select>
+          <div class="relative"><input id="g-city" aria-label="Guruji city" type="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="g-city-results" autocomplete="off" placeholder="Search city worldwide" class="rounded-xl border border-slate-300 px-3 py-2 text-sm" /><div id="g-city-results" role="listbox" class="hidden absolute z-40 mt-1 max-h-56 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-lg"></div></div>
           <input id="g-cert" aria-label="Vedic certification or Pathshala ID" type="text" placeholder="Vedic Certification / Pathshala ID" class="rounded-xl border border-slate-300 px-3 py-2 text-sm" />
-          <input id="g-langs" aria-label="Languages spoken" type="text" value="English, Hindi, Sanskrit" placeholder="Languages (comma separated)" class="sm:col-span-2 rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          <input id="g-langs" aria-label="Languages spoken" type="text" placeholder="Languages you speak (comma separated)" class="sm:col-span-2 rounded-xl border border-slate-300 px-3 py-2 text-sm" />
         </div>
         <label class="flex items-center gap-2 text-xs font-medium text-slate-700">
           <input id="g-video" type="checkbox" checked class="w-4 h-4 accent-indigo-900" />
@@ -405,28 +410,18 @@
   </main>
 
   <script>
-    const CITIES = [
-      { id: 'nyc', label: 'New York, USA', country: 'United States', city: 'New York', tz: 'America/New_York', lat: 40.7128, lon: -74.0060 },
-      { id: 'sfo', label: 'San Francisco Bay Area, USA', country: 'United States', city: 'San Francisco', tz: 'America/Los_Angeles', lat: 37.7749, lon: -122.4194 },
-      { id: 'lon', label: 'London, UK', country: 'United Kingdom', city: 'London', tz: 'Europe/London', lat: 51.5074, lon: -0.1278 },
-      { id: 'tor', label: 'Toronto, Canada', country: 'Canada', city: 'Toronto', tz: 'America/Toronto', lat: 43.6532, lon: -79.3832 },
-      { id: 'dxb', label: 'Dubai, UAE', country: 'UAE', city: 'Dubai', tz: 'Asia/Dubai', lat: 25.2048, lon: 55.2708 },
-      { id: 'sin', label: 'Singapore', country: 'Singapore', city: 'Singapore', tz: 'Asia/Singapore', lat: 1.3521, lon: 103.8198 },
-      { id: 'syd', label: 'Sydney, Australia', country: 'Australia', city: 'Sydney', tz: 'Australia/Sydney', lat: -33.8688, lon: 151.2093 },
-      { id: 'mum', label: 'Mumbai, India', country: 'India', city: 'Mumbai', tz: 'Asia/Kolkata', lat: 19.0760, lon: 72.8777 },
-      { id: 'blr', label: 'Bengaluru, India', country: 'India', city: 'Bengaluru', tz: 'Asia/Kolkata', lat: 12.9716, lon: 77.5946 },
-      { id: 'pun', label: 'Pune, India', country: 'India', city: 'Pune', tz: 'Asia/Kolkata', lat: 18.5204, lon: 73.8567 }
-    ];
-    const SYMBOLS = { USD: '$', INR: '₹', GBP: '£', EUR: '€', CAD: 'C$', AUD: 'A$', SGD: 'S$', AED: 'AED ' };
+    const selectedLocations = Object.create(null);
+    const locationTimers = Object.create(null);
 
     let token = null;
     let currentChart = null;
     let currentChartRequest = null;
     let catalogCache = [];
     let activeBookingPuja = null;
+    let marketplaceBookingEnabled = false;
 
-    const detectedTz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-    document.getElementById('detected-tz-badge').textContent = `Local timezone detected: ${detectedTz}`;
+    const detectedTz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+    document.getElementById('detected-tz-badge').textContent = detectedTz ? `Local timezone detected: ${detectedTz}` : 'Local timezone unavailable — choose a supported device/browser setting.';
 
     function toast(msg) {
       const el = document.getElementById('toast');
@@ -450,15 +445,112 @@
       })[ch]);
     }
 
-    function fmtMoney(minor, cur) {
-      return (SYMBOLS[cur] || cur + ' ') + (minor / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    function fmtMoney(minor, cur, digits = 2) {
+      const divisor = 10 ** digits;
+      try {
+        return new Intl.NumberFormat(navigator.language || 'en', {
+          style: 'currency', currency: cur,
+          minimumFractionDigits: digits, maximumFractionDigits: digits
+        }).format(minor / divisor);
+      } catch {
+        return cur + ' ' + (minor / divisor).toFixed(digits);
+      }
     }
 
-    function populateCitySelects() {
-      const html = CITIES.map(c => `<option value="${c.id}">${c.label}</option>`).join('');
-      ['birth-city', 'bm-city', 'g-city'].forEach(id => {
-        document.getElementById(id).innerHTML = html;
+    async function loadFeatures() {
+      try {
+        const features = await apiFetch('/v1/config/features');
+        marketplaceBookingEnabled = features.marketplace_booking_enabled === true;
+        document.getElementById('catalog-pilot-notice').classList.toggle('hidden', marketplaceBookingEnabled);
+        const aiStatus = document.getElementById('ai-mode-status');
+        if (features.ai_provider_configured) {
+          aiStatus.textContent = 'AI provider configured • daily beta usage limits apply.';
+          aiStatus.classList.remove('text-amber-700');
+          aiStatus.classList.add('text-emerald-700');
+        } else {
+          aiStatus.textContent = 'AI model not configured — basic chart-based fallback only.';
+        }
+      } catch {
+        marketplaceBookingEnabled = false;
+      }
+    }
+
+    async function loadCurrencies() {
+      try {
+        const rates = await apiFetch('/v1/config/currencies');
+        const select = document.getElementById('global-currency');
+        const current = select.value;
+        select.replaceChildren();
+        Object.keys(rates).sort((a, b) => a === 'USD' ? -1 : b === 'USD' ? 1 : a.localeCompare(b)).forEach(code => {
+          const option = document.createElement('option');
+          option.value = code;
+          option.textContent = code;
+          select.appendChild(option);
+        });
+        select.value = rates[current] ? current : 'USD';
+      } catch (err) {
+        toast('Currency rates are unavailable. USD remains available until rates refresh.');
+      }
+    }
+
+    function setupLocationSearch(inputId) {
+      const input = document.getElementById(inputId);
+      const list = document.getElementById(inputId + '-results');
+      if (!input || !list) return;
+      input.addEventListener('input', () => {
+        delete selectedLocations[inputId];
+        input.setAttribute('aria-expanded', 'false');
+        clearTimeout(locationTimers[inputId]);
+        const query = input.value.trim();
+        if (query.length < 2) { list.replaceChildren(); list.classList.add('hidden'); return; }
+        locationTimers[inputId] = setTimeout(async () => {
+          try {
+            const results = await apiFetch('/v1/locations/search?q=' + encodeURIComponent(query));
+            list.replaceChildren();
+            results.forEach(location => {
+              const option = document.createElement('button');
+              option.type = 'button';
+              option.role = 'option';
+              option.className = 'block w-full px-3 py-2 text-left text-xs text-slate-800 hover:bg-indigo-50 focus:bg-indigo-50';
+              option.textContent = location.label;
+              option.addEventListener('click', () => {
+                selectedLocations[inputId] = location;
+                input.value = location.label;
+                input.setAttribute('aria-expanded', 'false');
+                list.classList.add('hidden');
+                list.replaceChildren();
+              });
+              list.appendChild(option);
+            });
+            if (!results.length) {
+              const empty = document.createElement('div');
+              empty.className = 'px-3 py-2 text-xs text-slate-500';
+              empty.textContent = 'No matching cities found. Try a nearby larger city.';
+              list.appendChild(empty);
+            }
+            list.classList.remove('hidden');
+            input.setAttribute('aria-expanded', 'true');
+          } catch (err) {
+            list.replaceChildren();
+            const message = document.createElement('div');
+            message.className = 'px-3 py-2 text-xs text-rose-700';
+            message.textContent = err.message || 'Location search is temporarily unavailable.';
+            list.appendChild(message);
+            list.classList.remove('hidden');
+            input.setAttribute('aria-expanded', 'true');
+          }
+        }, 1100);
       });
+      input.addEventListener('keydown', event => {
+        if (event.key === 'Escape') {
+          list.classList.add('hidden');
+          input.setAttribute('aria-expanded', 'false');
+        }
+      });
+    }
+
+    function initializeLocationSearch() {
+      ['birth-city', 'bm-city', 'g-city'].forEach(setupLocationSearch);
     }
 
     function switchTab(tab) {
@@ -473,13 +565,21 @@
     }
 
     async function computeChartAndConsensus() {
-      const city = CITIES.find(c => c.id === document.getElementById('birth-city').value) || CITIES[0];
+      currentChart = null;
+      currentChartRequest = null;
+      const city = selectedLocations['birth-city'];
+      const birthDate = document.getElementById('birth-date').value;
+      const birthTime = document.getElementById('birth-time').value;
+      if (!birthDate || !birthTime || !city) {
+        toast('Enter your birth date and time, then select a city from the search results.');
+        return false;
+      }
       const payload = {
-        birth_date: document.getElementById('birth-date').value,
-        birth_time: document.getElementById('birth-time').value,
-        latitude: city.lat,
-        longitude: city.lon,
-        timezone: city.tz,
+        birth_date: birthDate,
+        birth_time: birthTime,
+        latitude: city.latitude,
+        longitude: city.longitude,
+        timezone: city.timezone,
         tradition: document.getElementById('chart-tradition').value,
         fold: document.getElementById('birth-fold').value === '' ? null : Number(document.getElementById('birth-fold').value)
       };
@@ -490,7 +590,7 @@
         ]);
         currentChart = chart;
         currentChartRequest = payload;
-        document.getElementById('consensus-badge').textContent = `${Math.round(consensus.alignment_score * 100)}% Aligned`;
+        document.getElementById('consensus-badge').textContent = `${Math.round(consensus.alignment_score * 100)}% sign matches`;
         document.getElementById('c-rising').textContent = `${consensus.vedic_lagna} / ${consensus.western_lagna}`;
         document.getElementById('c-sun').textContent = `${consensus.vedic_sun} / ${consensus.western_sun}`;
         document.getElementById('c-moon').textContent = `${consensus.vedic_moon} / ${consensus.western_moon}`;
@@ -510,8 +610,10 @@
           </div>
         `).join('');
         toast(`Profile computed for ${city.city}`);
+        return true;
       } catch (err) {
         toast(err.message);
+        return false;
       }
     }
 
@@ -536,10 +638,12 @@
           </div>
           <div class="flex items-center justify-between pt-3 border-t border-slate-100">
             <div>
-              <p class="text-base font-bold text-slate-900">${fmtMoney(p.display_base_minor, p.display_currency)}</p>
-              <p class="text-[11px] text-slate-500">${p.duration_minutes} min • ${p.display_currency === 'INR' ? 'Razorpay' : 'Stripe'}</p>
+              <p class="text-base font-bold text-slate-900">${fmtMoney(p.display_base_minor, p.display_currency, p.currency_minor_digits)}</p>
+              <p class="text-[11px] text-slate-500">${p.duration_minutes} min • Indicative beta price</p>
             </div>
-            <button type="button" data-pid="${escapeHtml(p.puja_id)}" class="open-book-btn px-3.5 py-1.5 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-white text-xs font-semibold">Select →</button>
+            ${marketplaceBookingEnabled
+              ? `<button type="button" data-pid="${escapeHtml(p.puja_id)}" class="open-book-btn px-3.5 py-1.5 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-white text-xs font-semibold">Select →</button>`
+              : `<span class="text-[10px] font-semibold text-amber-800">Preview only</span>`}
           </div>
         </div>
       `).join('');
@@ -637,8 +741,15 @@
     document.getElementById('btn-close-auth').addEventListener('click', () => hideModal('auth-modal'));
     document.getElementById('btn-compute-both').addEventListener('click', computeChartAndConsensus);
     document.getElementById('chart-tradition').addEventListener('change', computeChartAndConsensus);
+    ['birth-date', 'birth-time', 'birth-city'].forEach(id => {
+      document.getElementById(id).addEventListener('input', () => {
+        currentChart = null;
+        currentChartRequest = null;
+      });
+    });
 
     async function doAuth(ep) {
+      if (ep === '/v1/auth/register' && !detectedTz) { toast('Your local timezone could not be detected. Enable automatic timezone detection before registering.'); return; }
       try {
         const res = await apiFetch(ep, {
           method: 'POST',
@@ -647,7 +758,7 @@
             password: document.getElementById('auth-password').value,
             full_name: document.getElementById('auth-name').value || 'Global User',
             preferred_currency: document.getElementById('global-currency').value,
-            preferred_timezone: detectedTz
+            preferred_timezone: detectedTz || undefined
           })
         });
         token = res.access_token;
@@ -668,7 +779,10 @@
       box.innerHTML += `<div class="flex justify-end"><div class="bg-indigo-900 text-white rounded-2xl px-4 py-2.5 text-xs max-w-[85%]">${escapeHtml(q)}</div></div>`;
       try {
         const res = await apiFetch('/v1/ai/ask', { method: 'POST', body: JSON.stringify({ question: q, chart: currentChartRequest }) });
-        box.innerHTML += `<div class="bg-slate-100 text-slate-800 rounded-2xl px-4 py-3 text-xs max-w-[85%]">${escapeHtml(res.answer)}<p class="text-[10px] text-slate-400 mt-1">Source: ${escapeHtml(res.provider)}</p></div>`;
+        const sourceLabel = res.provider === 'deterministic-safe-fallback'
+          ? 'Basic chart-based fallback (no AI model configured)'
+          : 'AI provider: ' + res.provider;
+        box.innerHTML += `<div class="bg-slate-100 text-slate-800 rounded-2xl px-4 py-3 text-xs max-w-[85%]">${escapeHtml(res.answer)}<p class="text-[10px] text-slate-400 mt-1">${escapeHtml(sourceLabel)}</p></div>`;
         box.scrollTop = box.scrollHeight;
       } catch (err) {
         toast(err.message);
@@ -706,7 +820,8 @@
 
     document.getElementById('btn-confirm-booking').addEventListener('click', async () => {
       if (!activeBookingPuja) return;
-      const city = CITIES.find(c => c.id === document.getElementById('bm-city').value) || CITIES[0];
+      const city = selectedLocations['bm-city'];
+      if (!city) { toast('Search for and select your city before continuing.'); return; }
       try {
         const booking = await apiFetch('/v1/guruji/book', {
           method: 'POST',
@@ -714,8 +829,8 @@
             puja_id: activeBookingPuja.puja_id,
             delivery_mode: document.getElementById('bm-mode').value,
             currency: document.getElementById('global-currency').value,
-            latitude: city.lat,
-            longitude: city.lon,
+            latitude: city.latitude,
+            longitude: city.longitude,
             address: document.getElementById('bm-address').value || city.label,
             temple_location: document.getElementById('bm-temple').value || null,
             include_samagri: document.getElementById('bm-samagri').checked,
@@ -799,7 +914,7 @@
           method: 'POST',
           body: JSON.stringify({
             title: document.getElementById('habit-title').value || 'Morning mindfulness',
-            planet_focus: 'Jupiter',
+            planet_focus: document.getElementById('habit-planet').value,
             target_days: parseInt(document.getElementById('habit-days').value, 10)
           })
         });
@@ -850,7 +965,8 @@
     });
 
     document.getElementById('btn-reg-guruji').addEventListener('click', async () => {
-      const city = CITIES.find(c => c.id === document.getElementById('g-city').value) || CITIES[0];
+      const city = selectedLocations['g-city'];
+      if (!city) { toast('Search for and select your city before submitting.'); return; }
       try {
         const res = await apiFetch('/v1/guruji/register', {
           method: 'POST',
@@ -859,13 +975,13 @@
             phone: document.getElementById('g-phone').value,
             country: city.country,
             city: city.city,
-            timezone: city.tz,
+            timezone: city.timezone,
             vedic_cert_id: document.getElementById('g-cert').value,
             languages: document.getElementById('g-langs').value.split(',').map(s => s.trim()).filter(Boolean),
             specialties: ['satyanarayan', 'vastushanti', 'griha_pravesh', 'rudrabhishek'],
             offers_video_epuja: document.getElementById('g-video').checked,
-            latitude: city.lat,
-            longitude: city.lon
+            latitude: city.latitude,
+            longitude: city.longitude
           })
         });
         const box = document.getElementById('g-status');
@@ -876,9 +992,8 @@
       }
     });
 
-    populateCitySelects();
-    loadCatalog();
-    computeChartAndConsensus();
+    initializeLocationSearch();
+    Promise.all([loadCurrencies(), loadFeatures()]).then(loadCatalog);
   
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
       window.addEventListener('load', () => {
@@ -888,5 +1003,9 @@
       });
     }
 </script>
+  <footer class="border-t border-slate-200 bg-white px-4 py-4 text-center text-[11px] text-slate-500">
+    Location data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer" class="underline">OpenStreetMap contributors</a>.
+    Search is provided on a best-effort basis.
+  </footer>
 </body>
 </html>
