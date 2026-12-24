@@ -263,9 +263,15 @@ def create_app(db_path: str | None = None) -> FastAPI:
 
     @application.get("/", response_class=HTMLResponse)
     def serve_web_app() -> HTMLResponse:
-        if web_index.exists():
-            return HTMLResponse(content=web_index.read_text(encoding="utf-8"))
-        return HTMLResponse(content="<h1>AstroAI Global</h1>", status_code=200)
+        if not web_index.is_file():
+            # Never report a healthy-looking placeholder page when the frontend
+            # bundle is absent. This previously made a broken container appear
+            # deployed even though customers could not use the application.
+            raise HTTPException(
+                status_code=503,
+                detail="The AstroAI web application assets are missing from this deployment.",
+            )
+        return HTMLResponse(content=web_index.read_text(encoding="utf-8"))
 
     @application.get("/manifest.webmanifest")
     def serve_manifest() -> FileResponse:
@@ -290,6 +296,18 @@ def create_app(db_path: str | None = None) -> FastAPI:
                 conn.execute("SELECT 1")
         except Exception as exc:
             raise HTTPException(status_code=503, detail="Database readiness check failed") from exc
+        required_assets = (
+            web_index,
+            web_root / "manifest.webmanifest",
+            web_root / "sw.js",
+            web_root / "icon.svg",
+        )
+        missing_assets = [asset.name for asset in required_assets if not asset.is_file()]
+        if missing_assets:
+            raise HTTPException(
+                status_code=503,
+                detail="Web application assets are missing: " + ", ".join(missing_assets),
+            )
         return {"status": "ok", "version": "2.0.0"}
 
     @application.get("/v1/config/features")

@@ -130,5 +130,26 @@ class TestGlobalLocationSearch(unittest.TestCase):
             self.assertEqual(response.status_code, 422)
 
 
+class TestWebAssetReadiness(unittest.TestCase):
+    def test_missing_frontend_assets_never_return_a_success_placeholder(self):
+        import os
+
+        with tempfile.TemporaryDirectory() as directory, patch.dict(
+            os.environ,
+            {
+                "ASTROAI_WEB_DIR": directory,
+                "PII_MASTER_KEY_B64": "MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA=",
+            },
+            clear=False,
+        ):
+            app = create_app(db_path=str(Path(directory) / "assets.db"))
+            response = TestClient(app).get("/")
+            self.assertEqual(response.status_code, 503)
+            self.assertIn("web application assets are missing", response.json()["detail"].lower())
+            health = TestClient(app).get("/healthz")
+            self.assertEqual(health.status_code, 503)
+            self.assertIn("assets are missing", health.json()["detail"].lower())
+
+
 if __name__ == "__main__":
     unittest.main()

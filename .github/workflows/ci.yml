@@ -83,16 +83,37 @@ jobs:
           npm install --no-audit --no-fund
           npx playwright install --with-deps chromium
 
-      - name: Start the real FastAPI application for browser tests
+      - name: Start the production Docker image for browser tests
         run: |
-          uvicorn astro_ai.api:app --host 0.0.0.0 --port 8080 > /tmp/astroai-api.log 2>&1 &
-          for i in {1..45}; do
+          docker run --detach --name astroai-ci --network host \
+            -e ENV=production \
+            -e PORT=8080 \
+            -e DATABASE_URL="$DATABASE_URL" \
+            -e JWT_SECRET_KEY="$JWT_SECRET_KEY" \
+            -e PII_MASTER_KEY_B64="$PII_MASTER_KEY_B64" \
+            -e OTP_HMAC_SECRET="$OTP_HMAC_SECRET" \
+            astroai-ci:latest
+          ready=0
+          for i in {1..60}; do
             if curl -fsS http://localhost:8080/healthz >/dev/null; then
+              ready=1
               break
             fi
             sleep 1
           done
+          if [ "$ready" -ne 1 ]; then
+            docker logs astroai-ci
+            exit 1
+          fi
           curl -fsS http://localhost:8080/healthz
+          curl -fsS http://localhost:8080/ | grep -q 'id="birth-date"'
+          curl -fsS http://localhost:8080/manifest.webmanifest | grep -q 'name'
 
-      - name: Run real-application browser and accessibility tests
+      - name: Run browser and accessibility tests against production image
         run: npm run test:e2e
+
+      - name: Stop production test container
+        if: always()
+        run: |
+          docker logs astroai-ci || true
+          docker rm --force astroai-ci || true

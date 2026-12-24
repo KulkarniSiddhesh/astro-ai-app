@@ -60,3 +60,19 @@ test("location lookup failures are visible instead of silently selecting a defau
   await expect(page.getByText(/temporarily unavailable/i)).toBeVisible();
   await expect(page.locator("#birth-city")).toHaveValue("Somewhere");
 });
+
+
+test("production beta exposes truthful feature availability and keeps marketplace disabled", async ({ page }) => {
+  const response = await page.request.get("/v1/config/features");
+  expect(response.ok()).toBeTruthy();
+  const features = await response.json();
+  expect(features.marketplace_booking_enabled).toBe(false);
+  expect(features.ai_provider_configured).toBe(false);
+
+  await page.goto("/", { waitUntil: "networkidle" });
+  // These elements live inside inactive navigation panels during initial load.
+  // Assert their own feature state/content rather than viewport visibility.
+  await expect(page.locator("#catalog-pilot-notice")).not.toHaveClass(/\\bhidden\\b/);
+  await expect(page.locator("#catalog-pilot-notice")).toContainText(/booking is paused in the public beta/i);
+  await expect(page.locator("#ai-mode-status")).toContainText(/basic chart-based fallback/i);
+});
