@@ -174,6 +174,8 @@ def create_app(db_path: str | None = None) -> FastAPI:
     auth_register_window = max(60, int(os.environ.get("AUTH_REGISTER_WINDOW_SECONDS", "3600")))
     otp_verify_limit = max(1, int(os.environ.get("OTP_VERIFY_LIMIT", "5")))
     otp_verify_window = max(60, int(os.environ.get("OTP_VERIFY_WINDOW_SECONDS", "900")))
+    public_compute_limit = max(1, int(os.environ.get("PUBLIC_COMPUTE_LIMIT", "20")))
+    public_compute_window = max(60, int(os.environ.get("PUBLIC_COMPUTE_WINDOW_SECONDS", "60")))
     trusted_proxy_networks = []
     for configured_network in os.environ.get("TRUSTED_PROXY_CIDRS", "").split(","):
         candidate = configured_network.strip()
@@ -232,6 +234,10 @@ def create_app(db_path: str | None = None) -> FastAPI:
                 headers={"Retry-After": str(retry_after)},
             )
         return rate_key, window_start
+
+    def enforce_public_compute_limit(request: Request, endpoint: str) -> None:
+        client_ip = request_client_ip(request)
+        consume_rate_limit(f"public-compute:{endpoint}:{client_ip}", public_compute_limit, public_compute_window)
 
     def clear_rate_limit(rate_key: str, window_start: int) -> None:
         with db.connection() as conn:
@@ -535,7 +541,8 @@ def create_app(db_path: str | None = None) -> FastAPI:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     @application.post("/v1/synastry/analyze", response_model=SynastryResult)
-    def analyze_synastry(req: SynastryRequest) -> SynastryResult:
+    def analyze_synastry(req: SynastryRequest, request: Request) -> SynastryResult:
+        enforce_public_compute_limit(request, "synastry")
         return compute_synastry(req)
 
     @application.get("/v1/calendar/muhurat.ics", response_class=PlainTextResponse)
@@ -642,7 +649,8 @@ def create_app(db_path: str | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     @application.post("/v1/guruji/nearby", response_model=list[NearbyGurujiResult])
-    def find_nearby_gurujis(req: NearbyRequest) -> list[NearbyGurujiResult]:
+    def find_nearby_gurujis(req: NearbyRequest, request: Request) -> list[NearbyGurujiResult]:
+        enforce_public_compute_limit(request, "guruji-nearby")
         try:
             return guruji_engine.find_nearby(
                 req.latitude, req.longitude, req.puja_id, req.preferred_language, req.delivery_mode
@@ -781,7 +789,8 @@ def create_app(db_path: str | None = None) -> FastAPI:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     @application.post("/v1/novel/bayesian-calibration", response_model=CalibrationResponse)
-    def bayesian_calibration(req: CalibrationRequest) -> CalibrationResponse:
+    def bayesian_calibration(req: CalibrationRequest, request: Request) -> CalibrationResponse:
+        enforce_public_compute_limit(request, "bayesian-calibration")
         try:
             return compute_bayesian_calibration(req)
         except ValueError as exc:
