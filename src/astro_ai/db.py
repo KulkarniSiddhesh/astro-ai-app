@@ -246,6 +246,17 @@ class Database:
                     created_at TEXT NOT NULL,
                     PRIMARY KEY(rate_key, window_start)
                 );
+
+                CREATE TABLE IF NOT EXISTS auth_sessions (
+                    session_id TEXT PRIMARY KEY,
+                    user_id TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    expires_at TEXT NOT NULL,
+                    revoked_at TEXT,
+                    FOREIGN KEY(user_id) REFERENCES users(user_id) ON DELETE CASCADE
+                );
+                CREATE INDEX IF NOT EXISTS ix_auth_sessions_user_active
+                    ON auth_sessions(user_id, revoked_at, expires_at);
                 """
             )
             # SQLite databases created by earlier app versions need additive OTP columns.

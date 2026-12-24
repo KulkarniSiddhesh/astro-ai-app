@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 
 from astro_ai.db import Database
 
@@ -31,6 +31,7 @@ class TokenUser(BaseModel):
     preferred_currency: str = "USD"
     preferred_timezone: str
     preferred_language: str = "English"
+    session_id: str | None = Field(default=None, exclude=True)
 
 
 class RegisterRequest(BaseModel):
@@ -129,6 +130,7 @@ def create_access_token(user: TokenUser, ttl_seconds: int = 3600) -> str:
         "cur": user.preferred_currency,
         "tz": user.preferred_timezone,
         "lang": user.preferred_language,
+        "sid": user.session_id,
         "exp": int(time.time()) + ttl_seconds,
     }
     payload = _b64url_encode(json.dumps(payload_dict).encode("utf-8"))
@@ -157,12 +159,40 @@ def decode_access_token(token: str) -> TokenUser:
         preferred_currency=payload.get("cur", "USD"),
         preferred_timezone=payload.get("tz"),
         preferred_language=payload.get("lang", "English"),
+        session_id=payload.get("sid"),
     )
 
 
 class AuthService:
     def __init__(self, db: Database) -> None:
         self._db = db
+
+    def _create_session_response(self, user: TokenUser) -> AuthResponse:
+        session_id = str(uuid4())
+        now = datetime.now(timezone.utc)
+        expires_at = now.timestamp() + 3600
+        with self._db.connection() as conn:
+            conn.execute(
+                "INSERT INTO auth_sessions (session_id, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
+                (session_id, user.user_id, now.isoformat(), datetime.fromtimestamp(expires_at, timezone.utc).isoformat()),
+            )
+        session_user = user.model_copy(update={"session_id": session_id})
+        return AuthResponse(access_token=create_access_token(session_user), user=user)
+
+    def revoke_session(self, user_id: str, session_id: str) -> None:
+        with self._db.connection() as conn:
+            conn.execute(
+                "UPDATE auth_sessions SET revoked_at = ? WHERE session_id = ? AND user_id = ? AND revoked_at IS NULL",
+                (datetime.now(timezone.utc).isoformat(), session_id, user_id),
+            )
+
+    def revoke_all_sessions(self, user_id: str) -> int:
+        with self._db.connection() as conn:
+            result = conn.execute(
+                "UPDATE auth_sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL",
+                (datetime.now(timezone.utc).isoformat(), user_id),
+            )
+            return result.rowcount
 
     def register(self, req: RegisterRequest) -> AuthResponse:
         email = req.email.strip().lower()
@@ -211,7 +241,7 @@ class AuthService:
             preferred_timezone=req.preferred_timezone,
             preferred_language=req.preferred_language,
         )
-        return AuthResponse(access_token=create_access_token(user), user=user)
+        return self._create_session_response(user)
 
     def promote_to_admin(self, email: str) -> TokenUser:
         """Internal server-side bootstrap helper (never exposed as a public endpoint)."""
@@ -258,7 +288,7 @@ class AuthService:
             preferred_timezone=row["preferred_timezone"],
             preferred_language=row["preferred_language"],
         )
-        return AuthResponse(access_token=create_access_token(user), user=user)
+        return self._create_session_response(user)
 
 
 def get_current_user(
@@ -296,7 +326,15 @@ def create_current_user_dependency(db: Database):
             token_user = decode_access_token(creds.credentials)
         except (ValueError, KeyError, TypeError) as exc:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token") from exc
+        if not token_user.session_id:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session is no longer valid")
         with db.connection() as conn:
+            session = conn.execute(
+                "SELECT session_id FROM auth_sessions WHERE session_id = ? AND user_id = ? AND revoked_at IS NULL AND expires_at > ?",
+                (token_user.session_id, token_user.user_id, datetime.now(timezone.utc).isoformat()),
+            ).fetchone()
+            if not session:
+                raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session is no longer valid")
             row = conn.execute(
                 "SELECT user_id, email, full_name, role, preferred_currency, preferred_timezone, preferred_language FROM users WHERE user_id = ?",
                 (token_user.user_id,),
@@ -311,5 +349,6 @@ def create_current_user_dependency(db: Database):
             preferred_currency=row["preferred_currency"],
             preferred_timezone=row["preferred_timezone"],
             preferred_language=row["preferred_language"],
+            session_id=token_user.session_id,
         )
     return _current_user
