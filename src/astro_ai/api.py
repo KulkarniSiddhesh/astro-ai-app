@@ -296,6 +296,18 @@ def create_app(db_path: str | None = None) -> FastAPI:
                 conn.execute("SELECT 1")
         except Exception as exc:
             raise HTTPException(status_code=503, detail="Database readiness check failed") from exc
+        required_assets = (
+            web_index,
+            web_root / "manifest.webmanifest",
+            web_root / "sw.js",
+            web_root / "icon.svg",
+        )
+        missing_assets = [asset.name for asset in required_assets if not asset.is_file()]
+        if missing_assets:
+            raise HTTPException(
+                status_code=503,
+                detail="Web application assets are missing: " + ", ".join(missing_assets),
+            )
         return {"status": "ok", "version": "2.0.0"}
 
     @application.get("/v1/config/features")
