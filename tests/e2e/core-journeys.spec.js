@@ -60,3 +60,16 @@ test("location lookup failures are visible instead of silently selecting a defau
   await expect(page.getByText(/temporarily unavailable/i)).toBeVisible();
   await expect(page.locator("#birth-city")).toHaveValue("Somewhere");
 });
+
+
+test("production beta exposes truthful feature availability and keeps marketplace disabled", async ({ page }) => {
+  const response = await page.request.get("/v1/config/features");
+  expect(response.ok()).toBeTruthy();
+  const features = await response.json();
+  expect(features.marketplace_booking_enabled).toBe(false);
+  expect(features.ai_provider_configured).toBe(false);
+
+  await page.goto("/", { waitUntil: "networkidle" });
+  await expect(page.locator("#catalog-pilot-notice")).toBeVisible();
+  await expect(page.locator("#ai-mode-status")).toContainText(/basic chart-based fallback/i);
+});
