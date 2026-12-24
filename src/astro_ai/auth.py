@@ -288,7 +288,7 @@ class AuthService:
             preferred_timezone=row["preferred_timezone"],
             preferred_language=row["preferred_language"],
         )
-        return AuthResponse(access_token=create_access_token(user), user=user)
+        return self._create_session_response(user)
 
 
 def get_current_user(
@@ -349,5 +349,6 @@ def create_current_user_dependency(db: Database):
             preferred_currency=row["preferred_currency"],
             preferred_timezone=row["preferred_timezone"],
             preferred_language=row["preferred_language"],
+            session_id=token_user.session_id,
         )
     return _current_user
