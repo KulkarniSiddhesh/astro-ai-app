@@ -146,6 +146,9 @@ class TestWebAssetReadiness(unittest.TestCase):
             response = TestClient(app).get("/")
             self.assertEqual(response.status_code, 503)
             self.assertIn("web application assets are missing", response.json()["detail"].lower())
+            health = response = TestClient(app).get("/healthz")
+            self.assertEqual(health.status_code, 503)
+            self.assertIn("assets are missing", health.json()["detail"].lower())
 
 
 if __name__ == "__main__":
