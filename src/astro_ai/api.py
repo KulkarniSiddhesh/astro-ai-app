@@ -449,6 +449,17 @@ def create_app(db_path: str | None = None) -> FastAPI:
         except PermissionError as exc:
             raise HTTPException(status_code=401, detail=str(exc)) from exc
 
+    @application.post("/v1/auth/logout")
+    def logout(user: TokenUser = Depends(current_user)) -> dict[str, str]:
+        if user.session_id:
+            auth_service.revoke_session(user.user_id, user.session_id)
+        return {"status": "logged_out"}
+
+    @application.post("/v1/auth/logout-all")
+    def logout_all(user: TokenUser = Depends(current_user)) -> dict[str, str | int]:
+        revoked = auth_service.revoke_all_sessions(user.user_id)
+        return {"status": "all_sessions_revoked", "revoked_sessions": revoked}
+
     @application.get("/v1/auth/me", response_model=TokenUser)
     def me(user: TokenUser = Depends(current_user)) -> TokenUser:
         return user
