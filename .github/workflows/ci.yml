@@ -86,7 +86,7 @@ jobs:
       - name: Start the production Docker image for browser tests
         run: |
           docker run --detach --name astroai-ci --network host \
-            -e ENV=test \
+            -e ENV=production \\
             -e PORT=8080 \
             -e DATABASE_URL="$DATABASE_URL" \
             -e JWT_SECRET_KEY="$JWT_SECRET_KEY" \
