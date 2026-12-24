@@ -263,9 +263,15 @@ def create_app(db_path: str | None = None) -> FastAPI:
 
     @application.get("/", response_class=HTMLResponse)
     def serve_web_app() -> HTMLResponse:
-        if web_index.exists():
-            return HTMLResponse(content=web_index.read_text(encoding="utf-8"))
-        return HTMLResponse(content="<h1>AstroAI Global</h1>", status_code=200)
+        if not web_index.is_file():
+            # Never report a healthy-looking placeholder page when the frontend
+            # bundle is absent. This previously made a broken container appear
+            # deployed even though customers could not use the application.
+            raise HTTPException(
+                status_code=503,
+                detail="The AstroAI web application assets are missing from this deployment.",
+            )
+        return HTMLResponse(content=web_index.read_text(encoding="utf-8"))
 
     @application.get("/manifest.webmanifest")
     def serve_manifest() -> FileResponse:
