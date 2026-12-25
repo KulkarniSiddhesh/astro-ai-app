@@ -103,3 +103,40 @@ class TestPersistentSessionRevocation(unittest.TestCase):
             self.client.get("/v1/auth/me", headers=self._headers(legacy)).status_code,
             401,
         )
+
+
+    def test_expired_persisted_session_is_rejected(self):
+        with self.db.connection() as conn:
+            conn.execute(
+                "UPDATE auth_sessions SET expires_at = ? WHERE session_id = (SELECT session_id FROM auth_sessions WHERE user_id = (SELECT user_id FROM users WHERE email = ?) LIMIT 1)",
+                ("2000-01-01T00:00:00+00:00", self.email),
+            )
+        response = self.client.get(
+            "/v1/auth/me", headers=self._headers(self.first_token)
+        )
+        self.assertEqual(response.status_code, 401)
+
+    def test_user_cannot_revoke_another_users_session(self):
+        other = self.client.post(
+            "/v1/auth/register",
+            json={
+                "email": "different-session-user@example.com",
+                "full_name": "Different User",
+                "password": "AnotherStrongPassword123!",
+                "preferred_timezone": "Asia/Kolkata",
+            },
+        )
+        self.assertEqual(other.status_code, 200)
+        other_token = other.json()["access_token"]
+
+        # Logout operates only on the authenticated user's session identifier.
+        logout = self.client.post(
+            "/v1/auth/logout", headers=self._headers(other_token)
+        )
+        self.assertEqual(logout.status_code, 200)
+        self.assertEqual(
+            self.client.get(
+                "/v1/auth/me", headers=self._headers(self.first_token)
+            ).status_code,
+            200,
+        )
