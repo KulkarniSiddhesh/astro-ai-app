@@ -35,12 +35,12 @@ class TokenUser(BaseModel):
 
 
 class RegisterRequest(BaseModel):
-    email: str
-    full_name: str
-    password: str
-    preferred_currency: str = "USD"
-    preferred_timezone: str
-    preferred_language: str = "English"
+    email: str = Field(min_length=3, max_length=320)
+    full_name: str = Field(min_length=1, max_length=120)
+    password: str = Field(min_length=8, max_length=256)
+    preferred_currency: str = Field(default="USD", min_length=3, max_length=3)
+    preferred_timezone: str = Field(min_length=1, max_length=128)
+    preferred_language: str = Field(default="English", min_length=1, max_length=64)
 
     @field_validator("preferred_timezone")
     @classmethod
@@ -53,8 +53,8 @@ class RegisterRequest(BaseModel):
 
 
 class LoginRequest(BaseModel):
-    email: str
-    password: str
+    email: str = Field(min_length=3, max_length=320)
+    password: str = Field(min_length=1, max_length=256)
 
 
 class AuthResponse(BaseModel):
