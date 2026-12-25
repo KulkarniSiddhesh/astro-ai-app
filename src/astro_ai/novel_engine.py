@@ -1,6 +1,6 @@
 import hashlib
 from datetime import datetime, timezone
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from astro_ai.ephemeris import AstrologyChart, ChartRequest, ChartTradition, generate_chart
 
@@ -18,11 +18,11 @@ class ConsensusVectorResponse(BaseModel):
 
 
 class CalibrationRequest(BaseModel):
-    category: str
-    hits: int
-    misses: int
-    prior_alpha: float = 2.0
-    prior_beta: float = 2.0
+    category: str = Field(min_length=1, max_length=64)
+    hits: int = Field(ge=0, le=100_000)
+    misses: int = Field(ge=0, le=100_000)
+    prior_alpha: float = Field(default=2.0, gt=0, le=1_000)
+    prior_beta: float = Field(default=2.0, gt=0, le=1_000)
 
 
 class CalibrationResponse(BaseModel):
