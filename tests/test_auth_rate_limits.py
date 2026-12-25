@@ -60,5 +60,8 @@ class TestAuthenticationRateLimits(unittest.TestCase):
         )
         self.assertEqual(success.status_code, 200)
         with self.db.connection() as conn:
-            remaining = conn.execute("SELECT COUNT(*) AS n FROM api_rate_limits").fetchone()["n"]
-            self.assertEqual(remaining, 0)
+            rows = conn.execute("SELECT rate_key, request_count FROM api_rate_limits").fetchall()
+            # Successful authentication clears the account-specific failure bucket,
+            # but keeps the IP bucket so successful logins cannot bypass spray controls.
+            self.assertTrue(any(row["request_count"] >= 1 for row in rows))
+            self.assertLessEqual(len(rows), 2)

@@ -170,8 +170,12 @@ def create_app(db_path: str | None = None) -> FastAPI:
     ai_daily_request_limit = max(1, int(os.environ.get("AI_DAILY_REQUEST_LIMIT", "20")))
     auth_login_limit = max(1, int(os.environ.get("AUTH_LOGIN_LIMIT", "10")))
     auth_login_window = max(60, int(os.environ.get("AUTH_LOGIN_WINDOW_SECONDS", "900")))
+    auth_login_ip_limit = max(1, int(os.environ.get("AUTH_LOGIN_IP_LIMIT", "30")))
+    auth_login_ip_window = max(60, int(os.environ.get("AUTH_LOGIN_IP_WINDOW_SECONDS", "900")))
     auth_register_limit = max(1, int(os.environ.get("AUTH_REGISTER_LIMIT", "5")))
     auth_register_window = max(60, int(os.environ.get("AUTH_REGISTER_WINDOW_SECONDS", "3600")))
+    auth_register_ip_limit = max(1, int(os.environ.get("AUTH_REGISTER_IP_LIMIT", "10")))
+    auth_register_ip_window = max(60, int(os.environ.get("AUTH_REGISTER_IP_WINDOW_SECONDS", "3600")))
     otp_verify_limit = max(1, int(os.environ.get("OTP_VERIFY_LIMIT", "5")))
     otp_verify_window = max(60, int(os.environ.get("OTP_VERIFY_WINDOW_SECONDS", "900")))
     public_compute_limit = max(1, int(os.environ.get("PUBLIC_COMPUTE_LIMIT", "20")))
@@ -462,8 +466,11 @@ def create_app(db_path: str | None = None) -> FastAPI:
 
     # --- Auth Routes (Privilege-escalation hardened) ---
     @application.post("/v1/auth/register", response_model=AuthResponse)
-    def register(req: RegisterRequest) -> AuthResponse:
+    def register(req: RegisterRequest, request: Request) -> AuthResponse:
         try:
+            consume_rate_limit(
+                f"register-ip:{request_client_ip(request)}", auth_register_ip_limit, auth_register_ip_window
+            )
             rate_key, window_start = consume_rate_limit(
                 f"register:{req.email.strip().lower()}", auth_register_limit, auth_register_window
             )
@@ -478,7 +485,10 @@ def create_app(db_path: str | None = None) -> FastAPI:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
 
     @application.post("/v1/auth/login", response_model=AuthResponse)
-    def login(req: LoginRequest) -> AuthResponse:
+    def login(req: LoginRequest, request: Request) -> AuthResponse:
+        consume_rate_limit(
+            f"login-ip:{request_client_ip(request)}", auth_login_ip_limit, auth_login_ip_window
+        )
         rate_key, window_start = consume_rate_limit(
             f"login:{req.email.strip().lower()}", auth_login_limit, auth_login_window
         )
