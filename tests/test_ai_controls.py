@@ -87,3 +87,58 @@ class TestAIUsageQuota(unittest.TestCase):
             self.assertEqual(response.status_code, 200, response.text)
         limited = self.client.post("/v1/ai/ask", headers=self.headers, json=payload)
         self.assertEqual(limited.status_code, 429)
+
+
+class TestAIComputeAbuseControls(unittest.TestCase):
+    def setUp(self):
+        from unittest.mock import patch
+
+        self._tmp = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
+        self._tmp.close()
+        self.env = patch.dict(
+            os.environ,
+            {"JWT_SECRET_KEY": "test-ai-rate-secret", "AI_ASK_IP_LIMIT": "1"},
+        )
+        self.env.start()
+        self.client = TestClient(create_app(db_path=self._tmp.name))
+        registered = self.client.post(
+            "/v1/auth/register",
+            json={
+                "email": "ai-limit@example.com",
+                "full_name": "AI Limit",
+                "password": "Password123!",
+                "preferred_timezone": "Asia/Kolkata",
+            },
+        ).json()
+        self.headers = {"Authorization": f"Bearer {registered['access_token']}"}
+        self.payload = {
+            "question": "What does my Moon sign suggest?",
+            "chart": {
+                "birth_date": "1994-06-15",
+                "birth_time": "09:15",
+                "latitude": 19.076,
+                "longitude": 72.8777,
+                "timezone": "Asia/Kolkata",
+                "tradition": "vedic",
+            },
+        }
+
+    def tearDown(self):
+        self.env.stop()
+        if os.path.exists(self._tmp.name):
+            os.remove(self._tmp.name)
+
+    def test_ai_ip_limit_blocks_before_second_chart_computation(self):
+        from unittest.mock import patch
+        import astro_ai.api as api_module
+
+        with patch.object(api_module, "generate_chart", wraps=api_module.generate_chart) as generate:
+            first = self.client.post(
+                "/v1/ai/ask", headers=self.headers, json=self.payload
+            )
+            self.assertEqual(first.status_code, 200, first.text)
+            second = self.client.post(
+                "/v1/ai/ask", headers=self.headers, json=self.payload
+            )
+            self.assertEqual(second.status_code, 429, second.text)
+            self.assertEqual(generate.call_count, 1)
