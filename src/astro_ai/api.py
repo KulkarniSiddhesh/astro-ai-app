@@ -168,6 +168,8 @@ def create_app(db_path: str | None = None) -> FastAPI:
         return response
     current_user = create_current_user_dependency(db)
     ai_daily_request_limit = max(1, int(os.environ.get("AI_DAILY_REQUEST_LIMIT", "20")))
+    ai_ask_ip_limit = max(1, int(os.environ.get("AI_ASK_IP_LIMIT", "30")))
+    ai_ask_ip_window = max(60, int(os.environ.get("AI_ASK_IP_WINDOW_SECONDS", "60")))
     auth_login_limit = max(1, int(os.environ.get("AUTH_LOGIN_LIMIT", "10")))
     auth_login_window = max(60, int(os.environ.get("AUTH_LOGIN_WINDOW_SECONDS", "900")))
     auth_login_ip_limit = max(1, int(os.environ.get("AUTH_LOGIN_IP_LIMIT", "30")))
@@ -542,10 +544,14 @@ def create_app(db_path: str | None = None) -> FastAPI:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     @application.post("/v1/ai/ask", response_model=AIResponse)
-    def ask_ai(req: AskRequest, user: TokenUser = Depends(current_user)) -> AIResponse:
+    def ask_ai(req: AskRequest, request: Request, user: TokenUser = Depends(current_user)) -> AIResponse:
+        # Apply both IP and account quotas before expensive chart computation or provider calls.
+        consume_rate_limit(
+            f"ai-ask-ip:{request_client_ip(request)}", ai_ask_ip_limit, ai_ask_ip_window
+        )
+        consume_ai_quota(user.user_id)
         try:
             chart = generate_chart(req.chart)
-            consume_ai_quota(user.user_id)
             return orchestrator.ask(req.question, chart.model_dump())
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
