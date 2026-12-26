@@ -508,11 +508,19 @@ def create_app(db_path: str | None = None) -> FastAPI:
                             + public_url + "/#verify_email_token=" + verification_token
                         )
                         smtp_port = int(os.environ.get("SMTP_PORT", "587"))
-                        with smtplib.SMTP(smtp_host, smtp_port, timeout=10) as server:
-                            server.starttls()
-                            if os.environ.get("SMTP_USERNAME"):
-                                server.login(os.environ["SMTP_USERNAME"], os.environ.get("SMTP_PASSWORD", ""))
-                            server.send_message(message)
+                        smtp_username = os.environ.get("SMTP_USERNAME")
+                        smtp_password = os.environ.get("SMTP_PASSWORD", "")
+                        if os.environ.get("SMTP_USE_SSL", "0") == "1":
+                            with smtplib.SMTP_SSL(smtp_host, smtp_port, timeout=10) as server:
+                                if smtp_username:
+                                    server.login(smtp_username, smtp_password)
+                                server.send_message(message)
+                        else:
+                            with smtplib.SMTP(smtp_host, smtp_port, timeout=10) as server:
+                                server.starttls()
+                                if smtp_username:
+                                    server.login(smtp_username, smtp_password)
+                                server.send_message(message)
                     except (OSError, smtplib.SMTPException, ValueError) as exc:
                         logging.getLogger("astroai.auth").error(
                             "email_verification_delivery_failed", extra={"exception_type": type(exc).__name__}
@@ -559,12 +567,21 @@ def create_app(db_path: str | None = None) -> FastAPI:
                 message["From"] = os.environ["SMTP_FROM"].strip()
                 message["To"] = user.email
                 message.set_content("Verify your email address using this link: " + public_url + "/#verify_email_token=" + token)
+                smtp_host = os.environ["SMTP_HOST"].strip()
                 smtp_port = int(os.environ.get("SMTP_PORT", "587"))
-                with smtplib.SMTP(os.environ["SMTP_HOST"].strip(), smtp_port, timeout=10) as server:
-                    server.starttls()
-                    if os.environ.get("SMTP_USERNAME"):
-                        server.login(os.environ["SMTP_USERNAME"], os.environ.get("SMTP_PASSWORD", ""))
-                    server.send_message(message)
+                smtp_username = os.environ.get("SMTP_USERNAME")
+                smtp_password = os.environ.get("SMTP_PASSWORD", "")
+                if os.environ.get("SMTP_USE_SSL", "0") == "1":
+                    with smtplib.SMTP_SSL(smtp_host, smtp_port, timeout=10) as server:
+                        if smtp_username:
+                            server.login(smtp_username, smtp_password)
+                        server.send_message(message)
+                else:
+                    with smtplib.SMTP(smtp_host, smtp_port, timeout=10) as server:
+                        server.starttls()
+                        if smtp_username:
+                            server.login(smtp_username, smtp_password)
+                        server.send_message(message)
             except (OSError, smtplib.SMTPException, ValueError) as exc:
                 logging.getLogger("astroai.auth").error(
                     "email_verification_delivery_failed", extra={"exception_type": type(exc).__name__}
