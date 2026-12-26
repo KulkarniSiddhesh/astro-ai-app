@@ -677,6 +677,14 @@ class TestPaymentWebhookReconciliation(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 400)
 
+    def test_oversized_webhook_is_rejected_before_payload_processing(self) -> None:
+        response = self.client.post(
+            "/v1/payments/webhook/stripe",
+            content=b"x" * (1_048_576 + 1),
+            headers={"Stripe-Signature": "t=1,v1=invalid"},
+        )
+        self.assertEqual(response.status_code, 413)
+
 
 class TestXalenEphemerisGoldenVectors(unittest.TestCase):
     def test_j2000_tropical_sun_and_moon_reference_positions(self) -> None:
