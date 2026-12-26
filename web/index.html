@@ -863,6 +863,15 @@
       showModal('auth-modal', '#reset-new-password');
       showPasswordResetPanel('complete');
     }
+    const verificationHash = new URLSearchParams(location.hash.replace(/^#/, '')).get('verify_email_token');
+    if (verificationHash) {
+      history.replaceState(null, '', location.pathname + location.search);
+      apiFetch('/v1/auth/email-verification/complete', {
+        method: 'POST',
+        body: JSON.stringify({ token: verificationHash })
+      }).then(() => toast('Email address verified successfully.'))
+        .catch(err => toast(err.message || 'Email verification link is invalid or expired.'));
+    }
 
     async function askQuestion(q) {
       if (!currentChart) await computeChartAndConsensus();

@@ -284,6 +284,9 @@ def create_app(db_path: str | None = None) -> FastAPI:
         token: str = Field(min_length=20, max_length=256)
         new_password: str = Field(min_length=8, max_length=256)
 
+    class EmailVerificationTokenRequest(BaseModel):
+        token: str = Field(min_length=20, max_length=256)
+
     class AskRequest(BaseModel):
         question: str = Field(min_length=1, max_length=2000)
         chart: ChartRequest
@@ -489,6 +492,31 @@ def create_app(db_path: str | None = None) -> FastAPI:
             # out-of-band operational action and is never triggered by email matching.
             response = auth_service.register(req)
             clear_rate_limit(rate_key, window_start)
+            smtp_host = os.environ.get("SMTP_HOST", "").strip()
+            smtp_from = os.environ.get("SMTP_FROM", "").strip()
+            public_url = os.environ.get("PUBLIC_APP_URL", "").rstrip("/")
+            if smtp_host and smtp_from and public_url.startswith("https://"):
+                verification_token = auth_service.create_email_verification(response.user.user_id)
+                if verification_token:
+                    try:
+                        message = EmailMessage()
+                        message["Subject"] = "Verify your AstroAI email"
+                        message["From"] = smtp_from
+                        message["To"] = response.user.email
+                        message.set_content(
+                            "Verify your email address using this link: "
+                            + public_url + "/#verify_email_token=" + verification_token
+                        )
+                        smtp_port = int(os.environ.get("SMTP_PORT", "587"))
+                        with smtplib.SMTP(smtp_host, smtp_port, timeout=10) as server:
+                            server.starttls()
+                            if os.environ.get("SMTP_USERNAME"):
+                                server.login(os.environ["SMTP_USERNAME"], os.environ.get("SMTP_PASSWORD", ""))
+                            server.send_message(message)
+                    except (OSError, smtplib.SMTPException, ValueError) as exc:
+                        logging.getLogger("astroai.auth").error(
+                            "email_verification_delivery_failed", extra={"exception_type": type(exc).__name__}
+                        )
             return response
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -509,6 +537,40 @@ def create_app(db_path: str | None = None) -> FastAPI:
             return response
         except PermissionError as exc:
             raise HTTPException(status_code=401, detail=str(exc)) from exc
+
+    @application.post("/v1/auth/email-verification/complete")
+    def complete_email_verification(req: EmailVerificationTokenRequest) -> dict[str, str]:
+        if not auth_service.verify_email(req.token):
+            raise HTTPException(status_code=400, detail="Email verification link is invalid or expired.")
+        return {"status": "email_verified"}
+
+    @application.post("/v1/auth/email-verification/request")
+    def request_email_verification(request: Request, user: TokenUser = Depends(current_user)) -> dict[str, str]:
+        consume_rate_limit(f"email-verification-ip:{request_client_ip(request)}", 5, 900)
+        consume_rate_limit(f"email-verification-user:{user.user_id}", 3, 3600)
+        public_url = os.environ.get("PUBLIC_APP_URL", "").rstrip("/")
+        if not (os.environ.get("SMTP_HOST", "").strip() and os.environ.get("SMTP_FROM", "").strip() and public_url.startswith("https://")):
+            return {"message": "Email verification delivery is not configured."}
+        token = auth_service.create_email_verification(user.user_id)
+        if token:
+            try:
+                message = EmailMessage()
+                message["Subject"] = "Verify your AstroAI email"
+                message["From"] = os.environ["SMTP_FROM"].strip()
+                message["To"] = user.email
+                message.set_content("Verify your email address using this link: " + public_url + "/#verify_email_token=" + token)
+                smtp_port = int(os.environ.get("SMTP_PORT", "587"))
+                with smtplib.SMTP(os.environ["SMTP_HOST"].strip(), smtp_port, timeout=10) as server:
+                    server.starttls()
+                    if os.environ.get("SMTP_USERNAME"):
+                        server.login(os.environ["SMTP_USERNAME"], os.environ.get("SMTP_PASSWORD", ""))
+                    server.send_message(message)
+            except (OSError, smtplib.SMTPException, ValueError) as exc:
+                logging.getLogger("astroai.auth").error(
+                    "email_verification_delivery_failed", extra={"exception_type": type(exc).__name__}
+                )
+                raise HTTPException(status_code=503, detail="Email verification is temporarily unavailable.") from exc
+        return {"message": "If your account needs verification, instructions will be sent."}
 
     @application.post("/v1/auth/password-reset/request")
     def request_password_reset(req: PasswordResetRequest, request: Request) -> dict[str, str]:

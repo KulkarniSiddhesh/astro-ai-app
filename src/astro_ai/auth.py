@@ -322,6 +322,49 @@ class AuthService:
             )
             return True
 
+    def create_email_verification(self, user_id: str) -> str | None:
+        """Issue a 24-hour, single-use email verification token; store only its digest."""
+        with self._db.connection() as conn:
+            row = conn.execute("SELECT email_verified_at FROM users WHERE user_id = ?", (user_id,)).fetchone()
+            if not row or row["email_verified_at"]:
+                return None
+            now = datetime.now(timezone.utc)
+            token = secrets.token_urlsafe(32)
+            digest = hashlib.sha256(token.encode("utf-8")).hexdigest()
+            conn.execute(
+                "UPDATE email_verification_tokens SET consumed_at = ? WHERE user_id = ? AND consumed_at IS NULL",
+                (now.isoformat(), user_id),
+            )
+            conn.execute(
+                "INSERT INTO email_verification_tokens (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
+                (digest, user_id, now.isoformat(), datetime.fromtimestamp(now.timestamp() + 86400, timezone.utc).isoformat()),
+            )
+            return token
+
+    def verify_email(self, token: str) -> bool:
+        """Atomically consume a valid token and verify only the token owner's email."""
+        digest = hashlib.sha256(token.encode("utf-8")).hexdigest()
+        now = datetime.now(timezone.utc).isoformat()
+        with self._db.connection() as conn:
+            row = conn.execute(
+                "SELECT user_id FROM email_verification_tokens WHERE token_hash = ? AND consumed_at IS NULL AND expires_at > ?",
+                (digest, now),
+            ).fetchone()
+            if not row:
+                return False
+            result = conn.execute(
+                "UPDATE email_verification_tokens SET consumed_at = ? WHERE token_hash = ? AND consumed_at IS NULL AND expires_at > ?",
+                (now, digest, now),
+            )
+            if result.rowcount != 1:
+                return False
+            conn.execute("UPDATE users SET email_verified_at = ? WHERE user_id = ? AND email_verified_at IS NULL", (now, row["user_id"]))
+            conn.execute(
+                "INSERT INTO audit_logs (log_id, actor_user_id, action, target_id, created_at) VALUES (?, ?, ?, ?, ?)",
+                (str(uuid4()), row["user_id"], "EMAIL_VERIFIED", row["user_id"], now),
+            )
+            return True
+
     def login(self, req: LoginRequest) -> AuthResponse:
         email = req.email.strip().lower()
         with self._db.connection() as conn:

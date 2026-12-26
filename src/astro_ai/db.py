@@ -259,6 +259,20 @@ class Database:
                     ON auth_sessions(user_id, revoked_at, expires_at);
                 """
             )
+            user_columns = {row["name"] for row in conn.execute("PRAGMA table_info(users)").fetchall()}
+            if "email_verified_at" not in user_columns:
+                conn.execute("ALTER TABLE users ADD COLUMN email_verified_at TEXT")
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS email_verification_tokens (
+                    token_hash TEXT PRIMARY KEY,
+                    user_id TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    expires_at TEXT NOT NULL,
+                    consumed_at TEXT,
+                    FOREIGN KEY(user_id) REFERENCES users(user_id) ON DELETE CASCADE
+                )
+            """)
+            conn.execute("CREATE INDEX IF NOT EXISTS ix_email_verification_tokens_user_active ON email_verification_tokens(user_id, consumed_at, expires_at)")
             # SQLite databases created by earlier app versions need additive OTP columns.
             booking_columns = {
                 row["name"] for row in conn.execute("PRAGMA table_info(bookings)").fetchall()
