@@ -756,9 +756,7 @@ class TestPaymentWebhookEdgeCases(unittest.TestCase):
         return booking, order
 
     def _stripe_event(self, booking: dict, order: dict, event_id: str,
-                      event_type: str, *, payment_id: str | None = None,
-                      amount: int | None = None) -> tuple[bytes, dict]:
-        payment_id = payment_id or order["order_id"]
+                      event_type: str, *, amount: int | None = None) -> tuple[bytes, dict]:
         payload = {
             "id": event_id,
             "type": event_type,
@@ -822,29 +820,58 @@ class TestPaymentWebhookEdgeCases(unittest.TestCase):
             ).fetchone()
         self.assertEqual(row["payment_status"], "PAID")
 
-    def test_conflicting_success_payment_id_is_rejected(self) -> None:
-        booking, order = self._booking_order()
-        first_body, first_headers = self._stripe_event(
-            booking, order, "evt_first_success", "payment_intent.succeeded"
+    def test_conflicting_razorpay_payment_id_is_rejected(self) -> None:
+        booking, order = self._booking_order_for_inr()
+        first_body, first_headers = self._razorpay_event(
+            booking, order, "evt_rzp_first", "pay_first_success"
         )
-        self.assertEqual(
-            self.client.post("/v1/payments/webhook/stripe", content=first_body, headers=first_headers).status_code,
-            200,
+        first = self.client.post(
+            "/v1/payments/webhook/razorpay", content=first_body, headers=first_headers
         )
-        # Stripe PaymentIntent ID is the payment ID in the current integration.
-        # A second event for the same intent must remain idempotent, not replace the payment.
-        second_body, second_headers = self._stripe_event(
-            booking, order, "evt_second_success", "payment_intent.succeeded",
-            payment_id="different-payment-reference",
+        self.assertEqual(first.status_code, 200)
+        second_body, second_headers = self._razorpay_event(
+            booking, order, "evt_rzp_conflict", "pay_conflicting_success"
         )
         second = self.client.post(
-            "/v1/payments/webhook/stripe", content=second_body, headers=second_headers
+            "/v1/payments/webhook/razorpay", content=second_body, headers=second_headers
         )
-        self.assertEqual(second.status_code, 200)
+        self.assertEqual(second.status_code, 400)
         with self.gateway._db.connection() as conn:
             row = conn.execute(
                 "SELECT payment_status, provider_payment_id FROM bookings WHERE booking_id = ?",
                 (booking["booking_id"],),
             ).fetchone()
         self.assertEqual(row["payment_status"], "PAID")
-        self.assertEqual(row["provider_payment_id"], order["order_id"])
+        self.assertEqual(row["provider_payment_id"], "pay_first_success")
+
+    def _booking_order_for_inr(self) -> tuple[dict, dict]:
+        booking = self.client.post(
+            "/v1/guruji/book", headers=self.headers,
+            json={"puja_id": "rudrabhishek", "delivery_mode": "TEMPLE_SANKALP",
+                  "currency": "INR", "address": "Webhook edge test",
+                  "temple_location": "Kashi Vishwanath"},
+        ).json()
+        order = self.client.post(
+            "/v1/payments/create-order", headers=self.headers,
+            json={"booking_id": booking["booking_id"]},
+        ).json()
+        return booking, order
+
+    def _razorpay_event(self, booking: dict, order: dict, event_id: str,
+                        payment_id: str) -> tuple[bytes, dict]:
+        payload = {
+            "event": "payment.captured",
+            "payload": {"payment": {"entity": {
+                "id": payment_id, "order_id": order["order_id"],
+                "amount": order["amount_minor"], "currency": "INR",
+                "notes": {"booking_id": booking["booking_id"]},
+            }}},
+        }
+        body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+        signature = hmac.new(
+            self.gateway.razorpay_webhook_secret.encode(), body, hashlib.sha256
+        ).hexdigest()
+        return body, {
+            "X-Razorpay-Signature": signature,
+            "X-Razorpay-Event-Id": event_id,
+        }
