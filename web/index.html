@@ -102,6 +102,31 @@
         <button id="btn-login" type="button" class="flex-1 py-2.5 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-white text-sm font-semibold">Sign In</button>
         <button id="btn-register" type="button" class="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 text-sm font-semibold">Create Account</button>
       </div>
+      <div class="text-center">
+        <button id="btn-forgot-password" type="button" class="text-xs font-semibold text-indigo-800 hover:underline">Forgot your password?</button>
+      </div>
+      <section id="password-reset-request" class="hidden border-t border-slate-200 pt-4 space-y-3" aria-labelledby="password-reset-request-title">
+        <h3 id="password-reset-request-title" class="text-sm font-bold">Reset your password</h3>
+        <p class="text-xs text-slate-600">Enter your account email. If an account exists, reset instructions will be sent.</p>
+        <label for="reset-email" class="block text-xs font-semibold text-slate-700">Email address</label>
+        <input id="reset-email" type="email" autocomplete="email" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm" />
+        <div class="flex gap-2">
+          <button id="btn-send-reset" type="button" class="flex-1 rounded-xl bg-indigo-900 px-3 py-2.5 text-sm font-semibold text-white">Send reset link</button>
+          <button id="btn-cancel-reset" type="button" class="rounded-xl bg-slate-100 px-3 py-2.5 text-sm font-semibold">Back</button>
+        </div>
+        <p id="reset-request-status" class="text-xs text-slate-600" role="status" aria-live="polite"></p>
+      </section>
+      <section id="password-reset-complete" class="hidden border-t border-slate-200 pt-4 space-y-3" aria-labelledby="password-reset-complete-title">
+        <h3 id="password-reset-complete-title" class="text-sm font-bold">Choose a new password</h3>
+        <p class="text-xs text-slate-600">Your reset link is time-limited and can only be used once.</p>
+        <label for="reset-new-password" class="block text-xs font-semibold text-slate-700">New password</label>
+        <input id="reset-new-password" type="password" minlength="8" maxlength="256" autocomplete="new-password" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm" />
+        <div class="flex gap-2">
+          <button id="btn-complete-reset" type="button" class="flex-1 rounded-xl bg-indigo-900 px-3 py-2.5 text-sm font-semibold text-white">Update password</button>
+          <button id="btn-cancel-complete-reset" type="button" class="rounded-xl bg-slate-100 px-3 py-2.5 text-sm font-semibold">Back</button>
+        </div>
+        <p id="reset-complete-status" class="text-xs text-slate-600" role="status" aria-live="polite"></p>
+      </section>
     </div>
   </div>
 
@@ -771,6 +796,73 @@
     }
     document.getElementById('btn-login').addEventListener('click', () => doAuth('/v1/auth/login'));
     document.getElementById('btn-register').addEventListener('click', () => doAuth('/v1/auth/register'));
+
+    let pendingPasswordResetToken = null;
+    function showPasswordResetPanel(panel) {
+      document.getElementById('password-reset-request').classList.toggle('hidden', panel !== 'request');
+      document.getElementById('password-reset-complete').classList.toggle('hidden', panel !== 'complete');
+      document.getElementById('btn-login').closest('.flex').classList.toggle('hidden', panel !== 'auth');
+      document.getElementById('btn-forgot-password').classList.toggle('hidden', panel !== 'auth');
+      document.getElementById('auth-name').closest('div').classList.toggle('hidden', panel !== 'auth');
+      document.getElementById('auth-password').closest('div').classList.toggle('hidden', panel !== 'auth');
+      document.getElementById('auth-email').closest('div').classList.toggle('hidden', panel !== 'auth');
+    }
+    document.getElementById('btn-forgot-password').addEventListener('click', () => {
+      document.getElementById('reset-email').value = document.getElementById('auth-email').value;
+      showPasswordResetPanel('request');
+    });
+    document.getElementById('btn-cancel-reset').addEventListener('click', () => showPasswordResetPanel('auth'));
+    document.getElementById('btn-cancel-complete-reset').addEventListener('click', () => {
+      pendingPasswordResetToken = null;
+      showPasswordResetPanel('auth');
+    });
+    document.getElementById('btn-send-reset').addEventListener('click', async () => {
+      const status = document.getElementById('reset-request-status');
+      const email = document.getElementById('reset-email').value.trim();
+      if (!email) { status.textContent = 'Enter your email address.'; return; }
+      const button = document.getElementById('btn-send-reset');
+      button.disabled = true;
+      try {
+        const result = await apiFetch('/v1/auth/password-reset/request', {
+          method: 'POST', body: JSON.stringify({ email })
+        });
+        status.textContent = result.message;
+      } catch (err) {
+        status.textContent = err.message || 'Password recovery is temporarily unavailable.';
+      } finally {
+        button.disabled = false;
+      }
+    });
+    document.getElementById('btn-complete-reset').addEventListener('click', async () => {
+      const status = document.getElementById('reset-complete-status');
+      const newPassword = document.getElementById('reset-new-password').value;
+      if (!pendingPasswordResetToken) { status.textContent = 'This reset link is missing or invalid. Request a new link.'; return; }
+      if (newPassword.length < 8) { status.textContent = 'Use a password with at least 8 characters.'; return; }
+      const button = document.getElementById('btn-complete-reset');
+      button.disabled = true;
+      try {
+        await apiFetch('/v1/auth/password-reset/complete', {
+          method: 'POST',
+          body: JSON.stringify({ token: pendingPasswordResetToken, new_password: newPassword })
+        });
+        pendingPasswordResetToken = null;
+        document.getElementById('reset-new-password').value = '';
+        history.replaceState(null, '', location.pathname + location.search);
+        status.textContent = 'Password updated. Please sign in with your new password.';
+        showPasswordResetPanel('auth');
+        toast('Password updated. Please sign in again.');
+      } catch (err) {
+        status.textContent = err.message || 'This reset link is invalid or expired.';
+      } finally {
+        button.disabled = false;
+      }
+    });
+    const resetHash = new URLSearchParams(location.hash.replace(/^#/, '')).get('reset_token');
+    if (resetHash) {
+      pendingPasswordResetToken = resetHash;
+      showModal('auth-modal', '#reset-new-password');
+      showPasswordResetPanel('complete');
+    }
 
     async function askQuestion(q) {
       if (!currentChart) await computeChartAndConsensus();
