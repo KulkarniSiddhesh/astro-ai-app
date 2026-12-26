@@ -534,7 +534,7 @@ def create_app(db_path: str | None = None) -> FastAPI:
                     "A password reset was requested for your AstroAI account. "
                     "If you requested this, use the link below within 30 minutes. "
                     "If you did not request it, you can ignore this email.\n\n"
-                    f"{base_url}/?reset_token={token}\n"
+                    f"{base_url}/#reset_token={token}\n"
                 )
                 try:
                     port = int(os.environ.get("SMTP_PORT", "587"))
