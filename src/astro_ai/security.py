@@ -1,4 +1,5 @@
 import base64
+import binascii
 import os
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from pydantic import BaseModel
@@ -22,7 +23,10 @@ class PIIVault:
         if master_key is not None:
             self._key = master_key
         elif env_key:
-            self._key = base64.urlsafe_b64decode(env_key.encode("ascii"))
+            try:
+                self._key = base64.b64decode(env_key.encode("ascii"), altchars=b"-_", validate=True)
+            except (UnicodeEncodeError, binascii.Error, ValueError) as exc:
+                raise ValueError("PII_MASTER_KEY_B64 must be valid URL-safe base64.") from exc
         else:
             if os.environ.get("ENV", "development").lower() == "production":
                 raise RuntimeError("PII_MASTER_KEY_B64 must be configured in production.")
