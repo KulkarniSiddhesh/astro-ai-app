@@ -273,6 +273,55 @@ class AuthService:
             ).fetchone()
         return bool(row and verify_password(password, row["password_hash"]))
 
+    def create_password_reset(self, email: str) -> tuple[str, str] | None:
+        """Create a short-lived opaque reset token; only its SHA-256 digest is persisted."""
+        normalized = email.strip().lower()
+        with self._db.connection() as conn:
+            row = conn.execute("SELECT user_id FROM users WHERE email = ?", (normalized,)).fetchone()
+            if not row:
+                return None
+            now = datetime.now(timezone.utc)
+            token = secrets.token_urlsafe(32)
+            token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+            conn.execute(
+                "UPDATE password_reset_tokens SET consumed_at = ? WHERE user_id = ? AND consumed_at IS NULL",
+                (now.isoformat(), row["user_id"]),
+            )
+            conn.execute(
+                "INSERT INTO password_reset_tokens (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
+                (token_hash, row["user_id"], now.isoformat(), datetime.fromtimestamp(now.timestamp() + 1800, timezone.utc).isoformat()),
+            )
+            return token, normalized
+
+    def reset_password(self, token: str, new_password: str) -> bool:
+        """Consume a one-time reset token and revoke all existing sessions atomically."""
+        token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+        now = datetime.now(timezone.utc).isoformat()
+        new_hash = hash_password(new_password)
+        with self._db.connection() as conn:
+            row = conn.execute(
+                "SELECT user_id FROM password_reset_tokens WHERE token_hash = ? AND consumed_at IS NULL AND expires_at > ?",
+                (token_hash, now),
+            ).fetchone()
+            if not row:
+                return False
+            updated = conn.execute(
+                "UPDATE password_reset_tokens SET consumed_at = ? WHERE token_hash = ? AND consumed_at IS NULL AND expires_at > ?",
+                (now, token_hash, now),
+            )
+            if updated.rowcount != 1:
+                return False
+            conn.execute("UPDATE users SET password_hash = ? WHERE user_id = ?", (new_hash, row["user_id"]))
+            conn.execute(
+                "UPDATE auth_sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL",
+                (now, row["user_id"]),
+            )
+            conn.execute(
+                "INSERT INTO audit_logs (log_id, actor_user_id, action, target_id, created_at) VALUES (?, ?, ?, ?, ?)",
+                (str(uuid4()), row["user_id"], "PASSWORD_RESET_COMPLETED", row["user_id"], now),
+            )
+            return True
+
     def login(self, req: LoginRequest) -> AuthResponse:
         email = req.email.strip().lower()
         with self._db.connection() as conn:
