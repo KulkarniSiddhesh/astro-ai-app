@@ -2,6 +2,8 @@ import os
 import hashlib
 import ipaddress
 import logging
+import smtplib
+from email.message import EmailMessage
 import re
 import time
 import threading
@@ -275,6 +277,13 @@ def create_app(db_path: str | None = None) -> FastAPI:
             return user
         return _checker
 
+    class PasswordResetRequest(BaseModel):
+        email: str = Field(min_length=3, max_length=320)
+
+    class PasswordResetCompleteRequest(BaseModel):
+        token: str = Field(min_length=20, max_length=256)
+        new_password: str = Field(min_length=8, max_length=256)
+
     class AskRequest(BaseModel):
         question: str = Field(min_length=1, max_length=2000)
         chart: ChartRequest
@@ -500,6 +509,60 @@ def create_app(db_path: str | None = None) -> FastAPI:
             return response
         except PermissionError as exc:
             raise HTTPException(status_code=401, detail=str(exc)) from exc
+
+    @application.post("/v1/auth/password-reset/request")
+    def request_password_reset(req: PasswordResetRequest, request: Request) -> dict[str, str]:
+        consume_rate_limit(
+            f"password-reset-ip:{request_client_ip(request)}", 5, 900
+        )
+        # The endpoint deliberately remains inert until an operator configures
+        # a real SMTP delivery route. No reset token is returned by the API.
+        smtp_host = os.environ.get("SMTP_HOST", "").strip()
+        smtp_from = os.environ.get("SMTP_FROM", "").strip()
+        if smtp_host and smtp_from:
+            issued = auth_service.create_password_reset(req.email)
+            if issued:
+                token, recipient = issued
+                message = EmailMessage()
+                message["Subject"] = "Reset your AstroAI password"
+                message["From"] = smtp_from
+                message["To"] = recipient
+                base_url = os.environ.get("PUBLIC_APP_URL", "").rstrip("/")
+                if not base_url.startswith("https://"):
+                    raise HTTPException(status_code=503, detail="Password recovery delivery is not configured.")
+                message.set_content(
+                    "A password reset was requested for your AstroAI account. "
+                    "If you requested this, use the link below within 30 minutes. "
+                    "If you did not request it, you can ignore this email.\n\n"
+                    f"{base_url}/?reset_token={token}\n"
+                )
+                try:
+                    port = int(os.environ.get("SMTP_PORT", "587"))
+                    username = os.environ.get("SMTP_USERNAME")
+                    password = os.environ.get("SMTP_PASSWORD")
+                    if os.environ.get("SMTP_USE_SSL", "0") == "1":
+                        with smtplib.SMTP_SSL(smtp_host, port, timeout=10) as server:
+                            if username:
+                                server.login(username, password or "")
+                            server.send_message(message)
+                    else:
+                        with smtplib.SMTP(smtp_host, port, timeout=10) as server:
+                            server.starttls()
+                            if username:
+                                server.login(username, password or "")
+                            server.send_message(message)
+                except (OSError, smtplib.SMTPException, ValueError) as exc:
+                    logging.getLogger("astroai.auth").error(
+                        "password_reset_delivery_failed", extra={"exception_type": type(exc).__name__}
+                    )
+                    raise HTTPException(status_code=503, detail="Password recovery is temporarily unavailable.") from exc
+        return {"message": "If an account exists for that email, password reset instructions will be sent."}
+
+    @application.post("/v1/auth/password-reset/complete")
+    def complete_password_reset(req: PasswordResetCompleteRequest) -> dict[str, str]:
+        if not auth_service.reset_password(req.token, req.new_password):
+            raise HTTPException(status_code=400, detail="Password reset link is invalid or expired.")
+        return {"status": "password_reset"}
 
     @application.post("/v1/auth/logout")
     def logout(user: TokenUser = Depends(current_user)) -> dict[str, str]:
