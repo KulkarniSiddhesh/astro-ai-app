@@ -1,20 +1,108 @@
 # AstroAI Global
 
-AstroAI Global is an early-stage AI-assisted astrology and Guruji / e-Puja marketplace application. The repository is an MVP foundation and is **not approved for production launch** until the open security, payments, astrology-accuracy, privacy, accessibility and operations gates are closed.
+**An AI-assisted astrology and guided spiritual-experience product foundation.**
 
-## Architecture
+AstroAI Global explores a global experience that brings together Vedic (sidereal) and Western (tropical) astrology, personalised chart context and a future Guruji / e-Puja marketplace. The engineering focus is on trustworthy calculations, privacy-conscious handling of birth details, transparent AI boundaries and a foundation that can be operated responsibly across regions.
 
-- FastAPI REST API in `src/astro_ai/api.py`.
-- PostgreSQL is the intended deployed system of record, managed through Alembic migrations.
-- SQLite remains supported for local development and isolated unit tests.
-- Birth-profile PII is encrypted with AES-256-GCM; production requires a persistent `PII_MASTER_KEY_B64`.
-- AI requests require authentication, recompute chart facts server-side, use an allowlisted chart context, redact common direct identifiers, apply provider circuit breakers and enforce a configurable daily per-user request limit (20 by default).\n- API requests emit JSON logs with correlation IDs, security headers and no-store cache policy for API responses. Optional OpenTelemetry tracing is enabled by setting an OTLP collector endpoint.\n- Stripe PaymentIntent and Razorpay order adapters, provider-specific signed webhook verification, idempotent payment-event storage, owner-scoped payment status and checkout UI are implemented. Public-beta live payments remain disabled; no customer can be charged in the current zero-cost deployment. Live provider accounts, credentials, checkout flows and refund operations have not yet been exercised in a production-like merchant environment. Production direct-confirmation API is disabled; payment state is updated from verified webhooks.
-- The HTML frontend now has a PWA manifest, SVG icon and service worker app-shell cache.
-- Global city search uses the OpenStreetMap-derived Photon geocoder with server-side IANA timezone resolution through `timezonefinder`; results are cached in-process. This is a best-effort free service, not a geocoding SLA. The UI displays OpenStreetMap attribution. API/authenticated traffic is never cached. This is not full offline functionality: external CDN assets and live API workflows still require connectivity.
+> **Release status: MVP foundation / staging preparation. Production launch is not approved.** CI and infrastructure artefacts exist, but no Azure resources are currently deployed. Live payments, marketplace booking and several advanced astrology services remain gated.
 
-## Local development (SQLite)
+[Repository](https://github.com/KulkarniSiddhesh/astro-ai-app) · [Global readiness audit](docs/global-readiness-audit-2026-12-24.md) · [Production readiness gates](docs/production-readiness.md) · [Architecture and operations](docs/observability-operations.md)
 
-Python 3.11+ is required.
+---
+
+## Product direction
+
+The product direction combines:
+
+- Dual-tradition chart experiences with clearly stated calculation conventions.
+- AI-assisted explanations grounded in server-calculated chart context.
+- A guided Guruji and spiritual-services discovery experience.
+- A future marketplace for verified providers and e-Puja services.
+- A progressive web app designed for an international audience.
+
+The repository distinguishes implemented foundations from preview catalogues, disabled workflows and future product capabilities. Spiritual or astrological interpretations are not represented as scientifically validated predictions.
+
+## Implemented engineering foundations
+
+### Application and data
+
+- FastAPI REST API with Python 3.11+.
+- PostgreSQL as the intended deployed system of record, with Alembic-managed schema migrations.
+- SQLite support for local development and isolated tests.
+- Encrypted birth-profile PII using AES-256-GCM; production requires a persistent, securely managed master key.
+- IANA timezone handling and global city search through the Photon geocoder, with visible OpenStreetMap attribution.
+
+### Astrology calculation conventions
+
+- Vedic calculations use Lahiri sidereal positions and Whole Sign houses.
+- Western calculations use tropical positions and Placidus houses by default.
+- Vimshottari dasha uses an explicitly documented 365.2425-day year convention.
+- Golden reference vectors are included in CI.
+
+These are explicit product conventions, not a claim that every astrological tradition or school uses the same methods. Independent cross-validation and domain-expert sign-off remain release requirements. Panchang local sunrise/day-boundary adjustment is still outstanding.
+
+### AI, privacy and abuse controls
+
+- AI requests require authentication and use server-recomputed chart facts with an allowlisted context.
+- Common direct identifiers are redacted before provider calls.
+- Provider circuit breakers and configurable per-user daily request limits are implemented.
+- API responses use a no-store cache policy; structured request logs include correlation IDs.
+- Optional OpenTelemetry tracing and security headers are available.
+
+### Payments and marketplace boundaries
+
+- Stripe PaymentIntent and Razorpay order adapters, signed webhook verification and idempotent payment-event storage are present.
+- Live payment processing remains disabled for the current zero-cost public-beta configuration; production-like merchant checkout, reconciliation and refund operations have not been validated.
+- The Puja catalogue is preview data. Marketplace booking remains disabled pending provider verification, scheduling, notifications, payment operations, cancellations, refunds and support readiness.
+- Muhurat ranking, birth-time rectification and ritual verification remain disabled until their methods and evidence requirements are validated.
+
+### Platform and operations
+
+- PWA manifest, app-shell service worker and installable web experience.
+- Docker-based application packaging and PostgreSQL migration workflow.
+- Azure Bicep staging infrastructure baseline, Key Vault references and managed-identity design.
+- GitHub Actions CI for migrations, Python tests, container build, Bicep validation and browser/accessibility checks.
+- GHCR image publishing and a manual Azure staging deployment workflow with immutable image tags and health-check steps.
+
+**Infrastructure templates and deployment workflows are not evidence that cloud resources have been provisioned.** The current readiness record states that Azure staging resources have not yet been deployed.
+
+## Architecture overview
+
+```text
+Web / PWA Client
+      |
+      v
+FastAPI REST API
+      |
+      +---- Authentication, authorization and abuse controls
+      |
+      +---- Chart / ephemeris calculation services
+      |
+      +---- AI orchestration and provider boundary
+      |
+      +---- Guruji / marketplace and payment adapters
+      |
+      +---- Privacy, observability and operational services
+      |
+      v
+PostgreSQL + Alembic migrations
+      |
+      +---- Encrypted birth-profile data
+      +---- Accounts, sessions and usage records
+      +---- Payment events and application records
+```
+
+Key implementation areas include `src/astro_ai/api.py`, `ephemeris.py`, `ai_orchestrator.py`, `security.py`, `payments.py` and `observability.py`.
+
+## Local development
+
+### Prerequisites
+
+- Python 3.11+
+- Node.js (for Playwright browser tests)
+- Docker and Docker Compose (for the PostgreSQL stack)
+
+### SQLite development
 
 ```bash
 python -m venv .venv
@@ -23,21 +111,19 @@ pip install -e ".[dev]"
 PYTHONPATH=src uvicorn astro_ai.api:app --reload --port 8080
 ```
 
-Without `DATABASE_URL`, the application uses a local SQLite database. Do not use this mode for production.
+Without `DATABASE_URL`, local development uses SQLite. This mode is not the production deployment configuration.
 
-## PostgreSQL with Docker Compose
+### PostgreSQL development
 
 1. Copy `.env.example` to `.env`.
-2. Set a unique development database password.
+2. Set a unique local database password and the required development secrets.
 3. Start the stack:
 
 ```bash
 docker compose up --build
 ```
 
-The API container runs `alembic upgrade head` before starting Uvicorn. The PostgreSQL schema is versioned under `migrations/versions`.
-
-For a manually managed PostgreSQL environment:
+The API container applies Alembic migrations before starting. For manual PostgreSQL setup:
 
 ```bash
 export DATABASE_URL='postgresql://astro:your-password@localhost:5432/astro_ai'
@@ -45,54 +131,56 @@ alembic upgrade head
 PYTHONPATH=src uvicorn astro_ai.api:app --host 0.0.0.0 --port 8080
 ```
 
-## Astrology calculation conventions
-
-- Ephemeris dependency: XALEN 0.7.0, Apache-2.0. Attribution and license copies are in `THIRD_PARTY_NOTICES.md` and `licenses/`.
-- Vedic: Lahiri sidereal positions and Whole Sign houses.
-- Western: tropical positions and Placidus houses by default.
-- Vimshottari dasha: 365.2425 days per dasha year; this is an explicit product convention, not a claim that every Jyotish school uses the same year basis.
-- Panchang values are calculated at the birth timestamp. Local sunrise/day-boundary adjustment is still outstanding.
-- Golden vectors are checked in CI. XALEN's published accuracy figures are vendor-reported; independent AstroAI cross-validation and product sign-off remain launch gates.
-
-## Environment configuration
-
-See `.env.example` for variable names. Production deployments must provide:
-
-- `DATABASE_URL` pointing to PostgreSQL.
-- `JWT_SECRET_KEY` with a high-entropy secret.
-- `PII_MASTER_KEY_B64` containing a persistent 32-byte key encoded as URL-safe Base64.\n- `AI_DAILY_REQUEST_LIMIT` to set the beta per-user UTC daily request budget.\n- `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_SERVICE_NAME`, `OTEL_TRACE_SAMPLE_RATIO` and `LOG_LEVEL` for observability.
-- Both Stripe and Razorpay credentials and webhook secrets.
-- `STRIPE_LIVE_API=1` and `RAZORPAY_LIVE_API=1` only after provider accounts, webhook endpoints, checkout flows, reconciliation and refund operations have been fully validated.
-- `ENV=production`.
-
-Do not commit real credentials or production PII.
-
-## Public beta feature boundaries
-
-- The Puja catalog is preview data. Marketplace booking is disabled in the Render public beta until verified provider onboarding, scheduling, notifications, payment operations, cancellations/refunds and support processes are complete.
-- Live FX reference rates are refreshed from Frankfurter and cached for one hour. USD remains available during an upstream outage; non-USD conversion is disabled when no recent rate is available. FX rates are indicative reference rates, not a settlement quote.
-- Personalized Muhurat ranking, birth-time rectification and ritual verification endpoints are disabled until their methods, evidence provenance and expert sign-off are complete. The current cross-tradition percentage is a count of matching Ascendant/Sun/Moon signs, not a compatibility or outcome score.
+Never commit real credentials or production personal data. See `.env.example` for the configuration surface and the security documentation for key-management requirements.
 
 ## Tests and CI
 
+Run the Python test and branch-coverage suite:
+
 ```bash
-PYTHONPATH=src python -m pytest -q --cov=src/astro_ai --cov-branch --cov-report=term-missing --cov-fail-under=70
+PYTHONPATH=src python -m pytest -q --cov=src/astro_ai --cov-branch --cov-report=term-missing --cov-fail-under=75
+```
+
+Run the browser suite:
+
+```bash
 npm install
 npx playwright install chromium
 ENV=test PYTHONPATH=src uvicorn astro_ai.api:app --host 0.0.0.0 --port 8080
 npm run test:e2e
 ```
 
-GitHub Actions runs on pull requests and direct pushes to `main` (avoiding duplicate feature-branch runs). It installs dependencies, applies migrations against PostgreSQL, compiles Python source and migration scripts, builds the production container, validates Azure Bicep, runs pytest with branch coverage and executes Playwright browser tests against the built production Docker image (including the packaged frontend assets), not a host-only FastAPI process or static file server. The initial measured coverage gate is 75% and should be raised as the test suite grows. A separate workflow publishes branch/SHA-tagged images to GHCR on main. PostgreSQL integration tests are skipped when `DATABASE_URL` is not provided. The automated axe scan currently covers the initial homepage state and does not certify every interactive state as WCAG 2.2 AA.
+The CI workflow provisions PostgreSQL, applies migrations, compiles source, builds the production container, validates Azure Bicep, runs Python tests with a 75% branch-coverage floor, and executes Playwright / accessibility checks against the built production image.
 
-The existing suite is a baseline, not evidence of 100% coverage or production security. The pytest coverage threshold in `pyproject.toml` is not currently the CI acceptance gate.
+A passing CI run demonstrates the checks encoded in that workflow. It does not establish production security, regulatory compliance, merchant readiness, astrology accuracy sign-off or a successful cloud deployment.
 
-## Current delivery gates
+## Current release gates
 
-1. Complete security and authorization remediation.
-2. Prove PostgreSQL migrations and runtime behaviour, then define a safe SQLite-to-PostgreSQL data migration for any existing data.
-3. Implement provider-specific checkout, signed webhook reconciliation, refunds and payment-state idempotency.
-4. Validate astrology calculations against licensed/approved ephemeris datasets.
-5. Complete PWA, accessibility, localization, observability, backup/restore and regional compliance work.
+Before staging and commercial launch, the project must close the gates documented in [production readiness](docs/production-readiness.md) and the [global readiness audit](docs/global-readiness-audit-2026-12-24.md). Key areas include:
 
-See [privacy data lifecycle](docs/privacy-data-lifecycle.md), [Azure staging infrastructure](infra/azure/README.md), [observability and operations](docs/observability-operations.md), [authentication and abuse controls](docs/authentication-abuse-controls.md), [SQLite-to-PostgreSQL migration runbook](docs/sqlite-to-postgres.md), [AI safety and privacy controls](docs/ai-safety-and-privacy.md), [Astrology engine conventions](docs/astrology-engine.md) and [Phase 0 architecture assessment (PR #2)](https://github.com/KulkarniSiddhesh/astro-ai-app/pull/2) for calculation policy and the baseline production blockers.
+1. Provision and verify the Azure staging environment and its identity / secret configuration.
+2. Complete security, session lifecycle and authorization review, including penetration and abuse testing.
+3. Validate chart calculations against approved reference datasets and obtain domain-expert sign-off.
+4. Complete merchant onboarding, payment reconciliation, refunds, notification delivery and financial operations before enabling live payments.
+5. Complete privacy, retention, deletion, regional legal and data-residency reviews for target markets.
+6. Prove backups, restore, incident response, monitoring and operational support.
+7. Complete accessibility and multilingual product validation across core user journeys.
+
+The zero-cost public-beta setup uses free-tier and public upstream services. These have quotas, cold starts and no production availability guarantees; they are appropriate for limited validation, not a commercial uptime commitment.
+
+## Documentation
+
+- [Global readiness audit](docs/global-readiness-audit-2026-12-24.md)
+- [Production readiness and rollout gates](docs/production-readiness.md)
+- [AI safety and privacy controls](docs/ai-safety-and-privacy.md)
+- [Privacy data lifecycle](docs/privacy-data-lifecycle.md)
+- [Authentication and abuse controls](docs/authentication-abuse-controls.md)
+- [Astrology engine conventions](docs/astrology-engine.md)
+- [Observability and operations](docs/observability-operations.md)
+- [SQLite-to-PostgreSQL migration runbook](docs/sqlite-to-postgres.md)
+- [Azure staging infrastructure](infra/azure/README.md)
+- [Third-party notices and licences](THIRD_PARTY_NOTICES.md)
+
+---
+
+*Independent product and engineering initiative. Interpretive content is informational and should not be treated as medical, financial or other professional advice. Marketplace and payment features remain subject to the release gates above.*
