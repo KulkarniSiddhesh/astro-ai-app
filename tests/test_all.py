@@ -34,6 +34,16 @@ class TestSecurityAndEphemeris(unittest.TestCase):
         self.assertEqual(vault.decrypt_pii(tok, "u-nyc"), pii)
         with self.assertRaises(ValueError):
             PIIVault(master_key=b"short")
+        # Ciphertext is bound to the owning account and authenticated against tampering.
+        with self.assertRaises(Exception):
+            vault.decrypt_pii(tok, "different-user")
+        tampered = ("A" if tok[0] != "A" else "B") + tok[1:]
+        with self.assertRaises(Exception):
+            vault.decrypt_pii(tampered, "u-nyc")
+        # Production key configuration must reject malformed base64, not silently decode it.
+        with patch.dict(os.environ, {"PII_MASTER_KEY_B64": "not-valid-base64!!!"}, clear=True):
+            with self.assertRaises(ValueError):
+                PIIVault()
         self.assertEqual(
             sanitize_for_llm({"full_name": "Jordan", "latitude": 40.7, "lagna_sign": "Cancer"}),
             {"lagna_sign": "Cancer"},
