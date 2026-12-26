@@ -247,7 +247,7 @@ class Database:
                     PRIMARY KEY(rate_key, window_start)
                 );
 
-                CREATE TABLE IF NOT EXISTS auth_sessions (
+                CREATE TABLE IF NOT EXISTS password_reset_tokens (\n                    token_hash TEXT PRIMARY KEY,\n                    user_id TEXT NOT NULL,\n                    created_at TEXT NOT NULL,\n                    expires_at TEXT NOT NULL,\n                    consumed_at TEXT,\n                    FOREIGN KEY(user_id) REFERENCES users(user_id) ON DELETE CASCADE\n                );\n\n                CREATE TABLE IF NOT EXISTS auth_sessions (
                     session_id TEXT PRIMARY KEY,
                     user_id TEXT NOT NULL,
                     created_at TEXT NOT NULL,
