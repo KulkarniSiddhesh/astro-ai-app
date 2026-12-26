@@ -892,9 +892,22 @@ def create_app(db_path: str | None = None) -> FastAPI:
         stripe_signature: str = Header(default="", alias="Stripe-Signature"),
         razorpay_event_id: str = Header(default="", alias="X-Razorpay-Event-Id"),
     ) -> dict[str, str]:
-        raw_body = await request.body()
-        if len(raw_body) > 1_048_576:
-            raise HTTPException(status_code=413, detail="Webhook payload is too large")
+        max_body_bytes = 1_048_576
+        content_length = request.headers.get("content-length")
+        if content_length:
+            try:
+                if int(content_length) > max_body_bytes:
+                    raise HTTPException(status_code=413, detail="Webhook payload is too large")
+            except ValueError:
+                raise HTTPException(status_code=400, detail="Invalid Content-Length")
+        body_chunks: list[bytes] = []
+        received_bytes = 0
+        async for chunk in request.stream():
+            received_bytes += len(chunk)
+            if received_bytes > max_body_bytes:
+                raise HTTPException(status_code=413, detail="Webhook payload is too large")
+            body_chunks.append(chunk)
+        raw_body = b"".join(body_chunks)
         signature = razorpay_signature if provider == PaymentProvider.RAZORPAY else stripe_signature
         try:
             return payment_gateway.process_webhook(
